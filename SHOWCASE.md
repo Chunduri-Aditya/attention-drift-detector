@@ -4,19 +4,19 @@ One-paragraph version, a demo that needs no webcam, and an honest read on what i
 
 ## What it is
 
-A local, privacy-first webcam tool that tracks your attention during deep work. It reads head pose (solvePnP over MediaPipe Face Mesh, 478 landmarks) and iris-based gaze, classifies each frame as focused / drifting / absent with a 1-second temporal smoother, fires an OS notification after 5 continuous seconds of drift, and writes a self-contained HTML report at session end.
+A local webcam tool for deep work sessions. It reads head pose (solvePnP over MediaPipe Face Mesh, 478 landmarks) and iris-based gaze, classifies each frame as focused / drifting / absent with a 1-second temporal smoother, fires an OS notification after 5 continuous seconds of drift, and writes an HTML report at session end.
 
-No video is recorded. No raw frame touches disk. Only derived numbers (head angles, gaze vectors) and state labels are stored, in a local SQLite file.
+From reading the code, no frame is written to disk. SQLite holds the user id you pass, times, state labels, confidence values and session totals. With `--collect`, head angles and gaze values also go to a CSV file.
 
-The design commitment: **rule-based classification over a trained model.** The classifier is a face-visibility gate plus drift votes across yaw, pitch, and gaze offset, with an optional 30-second calibration window that recentres the thresholds on your neutral pose. It is transparent, needs no training data, and is what all 52 unit tests exercise.
+The design commitment: **rule-based classification over a trained model.** The classifier is a face-visibility gate plus drift votes across yaw, pitch, and gaze offset, with an optional 30-second calibration window that recentres the thresholds on your neutral pose. It is transparent and needs no training data. 17 of the 52 tests cover it. The others cover the smoother, the drift detector, the throttler and the session tracker.
 
 ## Demo (no webcam, no MediaPipe)
 
 ```bash
-cd ~/Desktop/Projects/attention-drift-detector
+cd attention-drift-detector
 pip install -e '.[dev]'
 
-# full pipeline on synthetic frames — classify, track drift, write a report
+# synthetic values: classify, store the session, write a report
 python -m attention_drift_detector.cli.main realtime --dummy --max-seconds 10 --no-preview --no-calibrate
 # → reports/session_<id>_<timestamp>.html opens in the browser
 
@@ -24,7 +24,7 @@ python -m attention_drift_detector.cli.main realtime --dummy --max-seconds 10 --
 uvicorn attention_drift_detector.api.app:app --port 8765   # docs at /docs
 ```
 
-Live with a webcam: `python -m attention_drift_detector.cli.main realtime --user-id you` (press `q` to end).
+Live with a webcam: `python -m attention_drift_detector.cli.main realtime --user-id you` (press `q` to end). This mode needs MediaPipe 0.10.13 (`pip install 'mediapipe==0.10.13'`). It does not start with 1.0.1, which a fresh install gets.
 
 ## Tests
 
@@ -47,18 +47,18 @@ Last run 2026-09-08: **52 passed** in 0.1 s. No webcam, no network.
 - Real-time capture → face mesh → head pose → gaze → rule-based classify → temporal smooth → drift detect → nudge → HTML report, end to end
 - Dummy-frame mode as a first-class entry point (CI-friendly, no camera)
 - Personal calibration: 30 s window, per-user threshold recentring, hot-swapped mid-session
-- Local FastAPI over session history (`/sessions`, `/events`, `/report`, hard `DELETE`)
+- Local FastAPI over session history (`/sessions`, `/events`, `/report`, `DELETE` from SQLite)
 - Live web dashboard (`--serve-dashboard`) and a `train` CLI + RandomForest/MLP trainer scaffold
-- Privacy invariant enforced in code: no frame written to disk, features only
+- No frame is written to disk, from reading the code. No test checks this.
 
 ## Known gaps
 
-- **The trained-model path (`--use-ml`) is wiring, not a result.** `models/mlp_classifier.py`'s `predict()` had been written against feature attributes that `FrameFeatures` does not expose — it had never run. That is fixed now (it builds the vector from `head_angles_deg` / `gaze_vector` in the model's `feature_cols` order) and `--use-ml` runs end to end, but: no model ships in the repo (`models_store/` is Git ignored), and the one on this machine was trained on 1732 self-collected samples in a single sitting with no held-out evaluation against the rule-based baseline. On synthetic input it disagrees with the rule-based classifier in ways that suggest the training distribution was narrow. Do not cite its `cv_f1` 0.9365. Rule-based is the supported classifier.
-- The bundled demo model was pickled with scikit-learn 1.7.2; loading it under a newer sklearn prints an `InconsistentVersionWarning`. It only affects `--use-ml` on this machine.
-- No CI workflow committed. `.github/` exists but the test run is by hand.
+- **The trained-model path (`--use-ml`) is wiring, not a result.** `models/mlp_classifier.py`'s `predict()` had been written against feature attributes that `FrameFeatures` does not expose — it had never run. That is fixed now (it builds the vector from `head_angles_deg` / `gaze_vector` in the model's `feature_cols` order) and `--use-ml` runs end to end, but: no model ships in the repo (`models_store/` is Git ignored), and the one on this machine was trained on 1732 self-collected samples in a single sitting with no held-out evaluation against the rule-based baseline. On synthetic input it disagrees with the rule-based classifier in ways that suggest the training distribution was narrow. Its score measured agreement with the rule labels, so I do not report it. Rule-based is the supported classifier.
+- The model on my machine, which is not in the repo, was pickled with scikit-learn 1.7.2. Loading it under a newer version prints an `InconsistentVersionWarning`. It only affects `--use-ml`.
+- The CI file runs a smoke script, not the tests. The tests are run by hand.
 - Live webcam accuracy has not been measured against ground truth; the numbers in a report are the classifier's own labels, not validated against a human rater.
-- Only two commits of history — the repo was built in two passes and sat untouched from 2026-03 until this audit.
+- The commit record shows two commits in March 2026 and four in September 2026.
 
 ## Layout
 
-`~/Desktop/Projects/attention-drift-detector` · branch `main` · <https://github.com/Chunduri-Aditya/attention_drift_detector>
+Branch `main` · <https://github.com/Chunduri-Aditya/attention-drift-detector>

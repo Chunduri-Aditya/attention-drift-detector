@@ -5,9 +5,9 @@ Endpoints
 ---------
 GET  /sessions                  List sessions (optional ?user_id= filter)
 GET  /sessions/{session_id}     Get a single session's metadata
-GET  /sessions/{session_id}/events  Get full attention event timeline
+GET  /sessions/{session_id}/events  Get the stored events, one for every 30 frames
 GET  /sessions/{session_id}/report  Generate & return HTML report (auto-opens)
-DELETE /sessions/{session_id}   Hard delete (privacy — removes all data)
+DELETE /sessions/{session_id}   Delete the session from SQLite
 """
 from __future__ import annotations
 
@@ -80,7 +80,7 @@ def get_session(session_id: str) -> SessionSummary:
 
 @router.get("/{session_id}/events", response_model=list[AttentionEventOut])
 def get_events(session_id: str) -> list[AttentionEventOut]:
-    """Return the full attention event timeline for a session."""
+    """Return the stored events of a session, one for every 30 frames."""
     # Verify session exists first
     if _db.get_session(session_id) is None:
         raise HTTPException(status_code=404, detail=f"Session '{session_id}' not found.")
@@ -109,7 +109,7 @@ def get_report(session_id: str, open_browser: bool = False) -> HTMLResponse:
 
 @router.delete("/{session_id}", status_code=204)
 def delete_session(session_id: str) -> None:
-    """Permanently delete all data for a session (privacy hard-delete)."""
+    """Delete a session from SQLite. Its HTML report and any training CSV stay on disk."""
     if _db.get_session(session_id) is None:
         raise HTTPException(status_code=404, detail=f"Session '{session_id}' not found.")
     _db.delete_session(session_id)

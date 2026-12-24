@@ -1,7 +1,7 @@
 """
 Post-session HTML report generator.
 
-Produces a self-contained HTML file with:
+Produces an HTML file with:
   - Attention timeline (state over time, color-coded)
   - State distribution bar chart
   - Key stats: total time, focus %, longest focus streak, drift alerts
@@ -133,7 +133,7 @@ def _fmt_duration(seconds: float) -> str:
 
 
 # ------------------------------------------------------------------
-# HTML renderer (self-contained, no external deps at runtime)
+# HTML renderer (loads Plotly from cdn.plot.ly)
 # ------------------------------------------------------------------
 
 def _render_html(
@@ -241,9 +241,9 @@ def _render_html(
   </div>
 
   <div class="privacy-note">
-    <span>Privacy guarantee:</span> No raw video or images were captured or stored.
-    Only numerical features (head pose, gaze vector) and derived labels are persisted.
-    All data is stored locally on your machine.
+    <span>Privacy, from reading the code:</span> no frame is written to disk.
+    The user id, state labels, times, confidence values and session totals are saved on this machine.
+    With --collect, head angles and gaze values also go to a CSV file.
   </div>
 
   <script>

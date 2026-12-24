@@ -110,7 +110,7 @@ class SessionAnalytics:
         user_id: str | None = None,
         auto_open: bool = False,
     ) -> Path:
-        """Generate a self-contained HTML analytics report."""
+        """Generate an HTML analytics report."""
         trend = self.focus_trend(n=14, user_id=user_id)
         by_hour = self.focus_by_hour(user_id=user_id)
         summary = self.weekly_summary(user_id=user_id)
@@ -262,7 +262,7 @@ def _render_report(
   </div>
 </div>
 
-<div class="footer">Attention Drift Detector · Privacy-first · Data never leaves your device</div>
+<div class="footer">Attention Drift Detector · Session data is stored in a local SQLite file</div>
 
 <script>
 const DARK = {{ paper_bgcolor:"#161b22", plot_bgcolor:"#161b22",

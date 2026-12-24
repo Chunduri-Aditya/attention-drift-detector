@@ -18,7 +18,7 @@ attention_events
   state          TEXT NOT NULL    -- focused / drifting / absent
   confidence     REAL NOT NULL
 
-Privacy guarantee: no raw frames or images are ever stored.
+Privacy, from reading the code: no raw frames or images are stored here.
 Only derived numerical features and labels reach this layer.
 """
 from __future__ import annotations

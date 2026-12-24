@@ -295,7 +295,7 @@ def run_realtime_pipeline(
                     event = smoother.push(raw_event)
                     if preview_enabled:
                         _draw_overlay(frame, event, tracker, 0.0, calibrator, elapsed, collect)
-                        cv2.imshow("Attention Drift Detector — Bunny", frame)
+                        cv2.imshow("Attention Drift Detector", frame)
                         if cv2.waitKey(1) & 0xFF == ord("q"):
                             break
                     continue
@@ -331,7 +331,7 @@ def run_realtime_pipeline(
 
                 if preview_enabled:
                     _draw_overlay(frame, event, tracker, fps, calibrator, elapsed, collect)
-                    cv2.imshow("Attention Drift Detector — Bunny", frame)
+                    cv2.imshow("Attention Drift Detector", frame)
                     if cv2.waitKey(1) & 0xFF == ord("q"):
                         break
 
