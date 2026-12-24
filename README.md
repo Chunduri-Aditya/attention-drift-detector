@@ -231,3 +231,7 @@ become a real result rather than wiring:
    that data, reported per state
 3. Pinning the model's feature contract to the extractor so a schema change can't
    silently invalidate a saved model
+
+## How this was built
+
+Built with AI coding agents as a supporting tool. The architecture, the thinking and the planning are mine.
