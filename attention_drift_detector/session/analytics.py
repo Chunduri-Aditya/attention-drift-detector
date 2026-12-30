@@ -2,17 +2,20 @@
 Cross-session analytics: trends, heatmaps, weekly summaries.
 
 Reads from SessionDB and produces both data structures and
-a self-contained HTML analytics report (dark mode, Plotly CDN).
+a self-contained HTML analytics report (dark mode, charts drawn as SVG).
 """
 from __future__ import annotations
 
-import json
+import math
+import re
 from collections import defaultdict
 from datetime import date, datetime, timedelta
+from html import escape
 from pathlib import Path
 from typing import Any
 
 from .session_db import SessionDB, SessionRecord
+from ..common.clock import local_time
 from ..config.paths import REPORTS_DIR
 
 
@@ -35,12 +38,12 @@ class SessionAnalytics:
 
         by_day: dict[date, list[float]] = defaultdict(list)
         for s in recent:
-            day = s.started_at.date()
+            day = local_time(s.started_at).date()
             by_day[day].append(s.focus_ratio * 100)
 
         # Fill in all N days (including zeros for missing days)
         result = []
-        today = datetime.utcnow().date()
+        today = datetime.now().date()
         for i in range(n - 1, -1, -1):
             d = today - timedelta(days=i)
             vals = by_day.get(d, [])
@@ -57,7 +60,7 @@ class SessionAnalytics:
         by_hour: dict[int, list[float]] = defaultdict(list)
         for s in sessions:
             if s.started_at:
-                by_hour[s.started_at.hour].append(s.focus_ratio * 100)
+                by_hour[local_time(s.started_at).hour].append(s.focus_ratio * 100)
 
         return [
             {
@@ -74,7 +77,7 @@ class SessionAnalytics:
 
     def worst_sessions(self, n: int = 5, user_id: str | None = None) -> list[SessionRecord]:
         sessions = self.all_completed(user_id=user_id)
-        return sorted(sessions, key=lambda s: s.focus_ratio or 1)[:n]
+        return sorted(sessions, key=lambda s: s.focus_ratio)[:n]
 
     def weekly_summary(self, user_id: str | None = None) -> dict[str, Any]:
         """Stats for the last 7 days."""
@@ -122,7 +125,7 @@ class SessionAnalytics:
 
         REPORTS_DIR.mkdir(parents=True, exist_ok=True)
         ts = datetime.utcnow().strftime("%Y%m%d_%H%M%S")
-        slug = f"_{user_id}" if user_id else ""
+        slug = "_" + re.sub(r"[^A-Za-z0-9_-]", "", user_id) if user_id else ""
         out = REPORTS_DIR / f"analytics{slug}_{ts}.html"
         out.write_text(html, encoding="utf-8")
 
@@ -136,13 +139,96 @@ class SessionAnalytics:
 # ── HTML renderer ─────────────────────────────────────────────────────────────
 
 def _fmt_session(s: SessionRecord) -> str:
-    started = s.started_at.strftime("%Y-%m-%d %H:%M") if s.started_at else "—"
+    started = local_time(s.started_at).strftime("%Y-%m-%d %H:%M") if s.started_at else "—"
     focus = f"{s.focus_ratio * 100:.0f}%" if s.focus_ratio is not None else "—"
     if s.ended_at and s.started_at:
         dur = f"{(s.ended_at - s.started_at).total_seconds() / 60:.1f}m"
     else:
         dur = "—"
     return f"<tr><td>{s.session_id[:8]}</td><td>{started}</td><td>{dur}</td><td>{focus}</td></tr>"
+
+
+# Charts are drawn here as SVG, so that the page needs no internet. All of them show
+# focus from 0 to 100% upwards.
+_LEFT, _TOP, _BASE, _HEIGHT = 48, 12, 190, 220
+_BLUE, _GREEN, _GRID, _PANEL = "#58a6ff", "#3fb950", "#30363d", "#161b22"
+
+
+def _y(focus: float) -> float:
+    return _BASE - (_BASE - _TOP) * focus / 100
+
+
+def _dot(x: float, focus: float, note: str) -> str:
+    return (
+        f'<circle cx="{x:.1f}" cy="{_y(focus):.1f}" r="5" fill="{_BLUE}" stroke="{_PANEL}" stroke-width="2">'
+        f"<title>{note}</title></circle>"
+    )
+
+
+def _count(sessions: int) -> str:
+    return f"{sessions} session" if sessions == 1 else f"{sessions} sessions"
+
+
+def _chart(name: str, width: int, marks: str, below: list[tuple[float, str]], since: str = "yet") -> str:
+    if not marks:
+        return f'<p class="meta">No session with a label {since}.</p>'
+    grid = "".join(
+        f'<line x1="{_LEFT}" x2="{width}" y1="{_y(focus):.1f}" y2="{_y(focus):.1f}" stroke="{_GRID}"/>'
+        f'<text x="{_LEFT - 8}" y="{_y(focus) + 4:.1f}" text-anchor="end">{focus}%</text>'
+        for focus in (0, 50, 100)
+    )
+    labels = "".join(f'<text x="{x:.1f}" y="{_HEIGHT - 10}" text-anchor="middle">{text}</text>' for x, text in below)
+    return (
+        f'<svg viewBox="0 0 {width} {_HEIGHT}" width="100%" role="img" aria-label="{name}" '
+        f'font-size="12" fill="#8b949e">{grid}{marks}{labels}</svg>'
+    )
+
+
+def _trend_svg(trend: list[dict]) -> str:
+    width = 960
+    step = (width - _LEFT) / len(trend)
+    days = [(_LEFT + (i + 0.5) * step, day) for i, day in enumerate(trend)]
+    seen = [(x, day) for x, day in days if day["avg_focus"] is not None]
+    line = ""
+    if len(seen) > 1:
+        points = " ".join(f"{x:.1f},{_y(day['avg_focus']):.1f}" for x, day in seen)
+        line = f'<polyline points="{points}" fill="none" stroke="{_BLUE}" stroke-width="2" stroke-linejoin="round"/>'
+    dots = "".join(
+        _dot(x, day["avg_focus"], f"{day['date']}: {day['avg_focus']:.0f}% focus, {_count(day['n_sessions'])}")
+        for x, day in seen
+    )
+    below = [(x, day["date"][5:]) for x, day in days]
+    return _chart("Average focus per day, last 14 days", width, line + dots, below, "in the last 14 days")
+
+
+def _hours_svg(by_hour: list[dict]) -> str:
+    width = 480
+    step = (width - _LEFT) / 24
+    bars = "".join(
+        f'<rect x="{_LEFT + hour["hour"] * step + 2:.1f}" y="{_y(hour["avg_focus"]):.1f}" width="{step - 4:.1f}" '
+        f'height="{_BASE - _y(hour["avg_focus"]):.1f}" fill="{_GREEN}"><title>{hour["hour"]:02d}:00 to '
+        f'{hour["hour"]:02d}:59: {hour["avg_focus"]:.0f}% focus, {_count(hour["n_sessions"])}</title></rect>'
+        for hour in by_hour
+    )
+    below = [(_LEFT + (hour + 0.5) * step, f"{hour:02d}:00") for hour in (0, 6, 12, 18)]
+    return _chart("Average focus by hour of day", width, bars, below)
+
+
+def _duration_svg(sessions: list[SessionRecord]) -> str:
+    width = 480
+    lengths = [((s.ended_at - s.started_at).total_seconds() / 60, s) for s in sessions]
+    longest = max((minutes for minutes, _ in lengths), default=0)
+    step = next((n for n in (1, 2, 5, 10, 15, 30, 60, 120, 240, 480) if longest <= 4 * n), 1440)
+    steps = max(1, math.ceil(longest / step))
+
+    def x(minutes: float) -> float:
+        return _LEFT + 10 + (width - _LEFT - 40) * minutes / (steps * step)
+
+    dots = "".join(
+        _dot(x(minutes), s.focus_ratio * 100, f"{s.session_id[:8]}: {minutes:.1f} minutes, {s.focus_ratio * 100:.0f}% focus")
+        for minutes, s in lengths
+    )
+    return _chart("Focus and length of each session", width, dots, [(x(n * step), f"{n * step} min") for n in range(steps + 1)])
 
 
 def _render_report(
@@ -154,34 +240,17 @@ def _render_report(
     all_sessions: list[SessionRecord],
     user_id: str | None,
 ) -> str:
-    title = f"Attention Analytics — {user_id or 'All Users'}"
-    generated = datetime.utcnow().strftime("%Y-%m-%d %H:%M UTC")
-
-    # Trend chart data
-    trend_dates = [t["date"] for t in trend]
-    trend_focus = [t["avg_focus"] for t in trend]
-
-    # Hour chart data
-    hours = [h["hour"] for h in by_hour]
-    hour_labels = [f"{h:02d}:00" for h in hours]
-    hour_focus = [h["avg_focus"] for h in by_hour]
-
-    # All-sessions scatter (focus% vs duration)
-    scatter_x, scatter_y, scatter_text = [], [], []
-    for s in all_sessions:
-        if s.ended_at and s.started_at:
-            dur = (s.ended_at - s.started_at).total_seconds() / 60
-            scatter_x.append(round(dur, 2))
-            scatter_y.append(round((s.focus_ratio or 0) * 100, 1))
-            scatter_text.append(s.session_id[:8])
+    title = escape(f"Attention Analytics — {user_id or 'All Users'}")
+    generated = datetime.now().strftime("%Y-%m-%d %H:%M")
 
     # Summary cards
     n = summary.get("n_sessions", 0)
     cards = [
         ("Sessions (7d)", str(n)),
         ("Total time (7d)", f"{summary.get('total_minutes', 0):.0f}m"),
-        ("Avg focus (7d)", f"{summary.get('avg_focus_pct', 0):.0f}%"),
-        ("Best session", f"{summary.get('best_focus_pct', 0):.0f}%"),
+        # Without a session there is no share to show. That is not the same as 0% focus.
+        ("Avg focus (7d)", f"{summary['avg_focus_pct']:.0f}%" if n else "—"),
+        ("Best session (7d)", f"{summary['best_focus_pct']:.0f}%" if n else "—"),
         ("Total alerts (7d)", str(summary.get("total_alerts", 0))),
         ("All sessions", str(len(all_sessions))),
     ]
@@ -200,7 +269,6 @@ def _render_report(
 <head>
 <meta charset="utf-8">
 <title>{title}</title>
-<script src="https://cdn.plot.ly/plotly-2.27.0.min.js"></script>
 <style>
   * {{ box-sizing: border-box; margin: 0; padding: 0; }}
   body {{ background: #0d1117; color: #e6edf3; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; padding: 2rem; }}
@@ -230,18 +298,18 @@ def _render_report(
 <div class="chart-full">
   <div class="chart-box">
     <h2>14-Day Focus Trend</h2>
-    <div id="trend"></div>
+    {_trend_svg(trend)}
   </div>
 </div>
 
 <div class="chart-row">
   <div class="chart-box">
     <h2>Focus by Hour of Day</h2>
-    <div id="byhour"></div>
+    {_hours_svg(by_hour)}
   </div>
   <div class="chart-box">
     <h2>Session Duration vs Focus%</h2>
-    <div id="scatter"></div>
+    {_duration_svg(all_sessions)}
   </div>
 </div>
 
@@ -263,40 +331,5 @@ def _render_report(
 </div>
 
 <div class="footer">Attention Drift Detector · Session data is stored in a local SQLite file</div>
-
-<script>
-const DARK = {{ paper_bgcolor:"#161b22", plot_bgcolor:"#161b22",
-  font:{{color:"#c9d1d9"}}, xaxis:{{gridcolor:"#21262d",linecolor:"#30363d"}},
-  yaxis:{{gridcolor:"#21262d",linecolor:"#30363d"}}, margin:{{t:10,b:40,l:50,r:10}} }};
-
-const trend_dates = {json.dumps(trend_dates)};
-const trend_focus = {json.dumps(trend_focus)};
-Plotly.newPlot("trend", [{{
-  x: trend_dates, y: trend_focus, type:"scatter", mode:"lines+markers",
-  line:{{color:"#58a6ff",width:2}}, marker:{{color:"#58a6ff",size:6}},
-  connectgaps: true,
-  hovertemplate:"%{{x}}<br>Focus: %{{y:.1f}}%<extra></extra>"
-}}], {{...DARK, yaxis:{{...DARK.yaxis, range:[0,100], title:"Focus %"}}}}, {{responsive:true}});
-
-const hours = {json.dumps(hour_labels)};
-const hour_focus = {json.dumps(hour_focus)};
-Plotly.newPlot("byhour", [{{
-  x: hours, y: hour_focus, type:"bar",
-  marker:{{color:"#3fb950"}},
-  hovertemplate:"%{{x}}<br>Avg Focus: %{{y:.1f}}%<extra></extra>"
-}}], {{...DARK, yaxis:{{...DARK.yaxis, range:[0,100], title:"Avg Focus %"}}}}, {{responsive:true}});
-
-const sx = {json.dumps(scatter_x)};
-const sy = {json.dumps(scatter_y)};
-const st = {json.dumps(scatter_text)};
-Plotly.newPlot("scatter", [{{
-  x: sx, y: sy, text: st, type:"scatter", mode:"markers",
-  marker:{{color:sy, colorscale:[["0","#f85149"],["0.5","#d29922"],["1","#3fb950"]],
-    size:9, showscale:true, cmin:0, cmax:100,
-    colorbar:{{title:"Focus%", thickness:12, len:0.8}}}},
-  hovertemplate:"Session %{{text}}<br>Dur: %{{x:.1f}}m<br>Focus: %{{y:.0f}}%<extra></extra>"
-}}], {{...DARK, xaxis:{{...DARK.xaxis, title:"Duration (min)"}},
-  yaxis:{{...DARK.yaxis, range:[0,100], title:"Focus %"}}}}, {{responsive:true}});
-</script>
 </body>
 </html>"""

@@ -1,0 +1,11 @@
+$ .venv/bin/python docs/showcase/evidence/head_angle_check.py
+Angles in degrees. Tilt: + is up, - is down. Turn: size only.
+picture                       drawn tilt/turn   before the fix    after the fix
+looks at the camera           0 / 0             -178 / 9          -3 / 1
+looks up                      20 / 0            171 / 1           14 / 0
+looks down                    -38 / 0           -152 / 0          -33 / 0
+turned a little               0 / 15            -178 / 30         -1 / 13
+turned a lot                  0 / 38            -180 / 48         0 / 37
+real portrait photo           not known         -164 / 2          -19 / 1
+
+After the fix, over 88 drawn poses (0 not found): average error tilt 5.0, turn 1.9

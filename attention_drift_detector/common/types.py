@@ -7,11 +7,17 @@ from typing import Tuple, Literal, Optional
 from .enums import AttentionState
 
 
+# Raise this when a value in FrameFeatures is measured in another way. Training files
+# and models carry it, so that old ones are refused instead of giving wrong labels.
+# 1: before the head angles and the eyes were fixed (never written down), 2: since then.
+FEATURE_VERSION = 2
+
+
 @dataclass(slots=True)
 class FrameFeatures:
     """
     Per-frame features derived from tracking components.
-    Raw frames are never stored; only these features are persisted.
+    Raw frames are never stored. These features are stored only with --collect, in a CSV file.
     """
 
     timestamp: datetime

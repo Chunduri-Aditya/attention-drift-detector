@@ -38,6 +38,13 @@ class AttentionClassifier:
         """Hot-swap in personal thresholds mid-session (called after calibration)."""
         self._calibration = result
 
+    def looks_down(self, features: FrameFeatures) -> bool:
+        """The head is tilted down past the limit, measured from the resting pose if one was learned."""
+        pitch = features.head_angles_deg[0]
+        if self._calibration is not None:
+            return pitch - self._calibration.mean_pitch < self._calibration.pitch_down_threshold
+        return pitch < self._config.head_pose.pitch_down_deg
+
     def predict(self, features: FrameFeatures) -> AttentionEvent:
         # ── ML path ───────────────────────────────────────────────────────────
         if self._ml_model is not None:
@@ -76,8 +83,8 @@ class AttentionClassifier:
             yaw_thresh   = self._config.head_pose.yaw_deg
             pitch_up     = self._config.head_pose.pitch_up_deg
             pitch_down   = self._config.head_pose.pitch_down_deg
-            gaze_x_thresh = 0.28
-            gaze_y_thresh = 0.26
+            gaze_x_thresh = self._config.gaze.x
+            gaze_y_thresh = self._config.gaze.y
 
         drift_votes = 0
 

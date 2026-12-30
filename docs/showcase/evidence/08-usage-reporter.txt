@@ -1,0 +1,16 @@
+# Does the library file contain the address of the usage reporter, play.googleapis.com/log?
+$ strings -a <library> | grep -c play.googleapis.com/log
+mediapipe 1.1.0: 1
+opencv cv2.abi3.so: 0
+
+# The same search earlier in this session, after installing each release in turn
+# (number of lines in the library that contain the address):
+0.10.21: 0
+0.10.30: 0
+0.10.31: 0
+0.10.32: 0
+0.10.33: 0
+0.10.35: 1
+1.0.1: 1
+1.1.0: 1
+# This shows that the reporter is in the library. It does not show what it sends.

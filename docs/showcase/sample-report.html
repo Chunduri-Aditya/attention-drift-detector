@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Attention Session Report — eb60f144</title>
+  <style>
+    *{ box-sizing: border-box; margin:0; padding:0; }
+    body{ font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+          background:#0f1117; color:#e0e0e0; padding:32px 40px; }
+    h1{ font-size:1.6rem; font-weight:600; color:#fff; margin-bottom:4px; }
+    .subtitle{ font-size:0.85rem; color:#888; margin-bottom:32px; }
+    .stat-grid{ display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr));
+                 gap:16px; margin-bottom:32px; }
+    .stat-card{ background:#1a1d27; border-radius:10px; padding:18px 20px;
+                 border:1px solid #2a2d3a; }
+    .stat-label{ font-size:0.75rem; color:#888; text-transform:uppercase;
+                  letter-spacing:0.05em; margin-bottom:6px; }
+    .stat-value{ font-size:1.6rem; font-weight:700; color:#fff; }
+    .stat-value.green{ color:#3CB44B; }
+    .stat-value.blue{ color:#4578E6; }
+    .stat-value.red{ color:#E63946; }
+    .chart-wrap{ background:#1a1d27; border-radius:10px; padding:20px;
+                  border:1px solid #2a2d3a; margin-bottom:24px; }
+    .chart-title{ font-size:0.9rem; font-weight:600; color:#aaa;
+                   text-transform:uppercase; letter-spacing:0.06em; margin-bottom:12px; }
+    .bar-row{ display:grid; grid-template-columns:80px 1fr 60px; gap:10px;
+               align-items:center; font-size:0.85rem; margin:8px 0; }
+    .bar{ background:#22252f; height:16px; }
+    .bar div{ height:100%; }
+    .privacy-note{ font-size:0.75rem; color:#555; margin-top:32px; text-align:center; }
+    .privacy-note span{ color:#777; }
+  </style>
+</head>
+<body>
+  <h1>Attention Session Report</h1>
+  <div class="subtitle">Session eb60f144 &bull; 2026-12-27 15:01:33 &bull; User: demo</div>
+
+  <div class="stat-grid">
+    <div class="stat-card">
+      <div class="stat-label">Total Duration</div>
+      <div class="stat-value">45s</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Focus Time</div>
+      <div class="stat-value green">62.5%</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Drift Time</div>
+      <div class="stat-value blue">25.0%</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Absent</div>
+      <div class="stat-value red">12.5%</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Longest Focus Streak</div>
+      <div class="stat-value">8s</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Drift Alerts</div>
+      <div class="stat-value">1</div>
+    </div>
+  </div>
+
+  <div class="chart-wrap">
+    <div class="chart-title">Attention Timeline</div>
+    <svg viewBox="0 0 1020 132" width="100%" role="img" aria-label="Attention timeline" font-size="12" fill="#aaa"><rect x="90" y="4" width="900" height="28" fill="#22252f"/><text x="80" y="22.0" text-anchor="end">Focused</text><rect x="90" y="40" width="900" height="28" fill="#22252f"/><text x="80" y="58.0" text-anchor="end">Drifting</text><rect x="90" y="76" width="900" height="28" fill="#22252f"/><text x="80" y="94.0" text-anchor="end">Absent</text><rect x="90.0" y="4" width="180.0" height="28" fill="#3CB44B"><title>Focused, 0s to 8s</title></rect><rect x="270.0" y="40" width="45.0" height="28" fill="#4578E6"><title>Drifting, 8s to 10s</title></rect><rect x="315.0" y="4" width="135.0" height="28" fill="#3CB44B"><title>Focused, 10s to 16s</title></rect><rect x="450.0" y="40" width="180.0" height="28" fill="#4578E6"><title>Drifting, 16s to 24s</title></rect><rect x="630.0" y="4" width="135.0" height="28" fill="#3CB44B"><title>Focused, 24s to 30s</title></rect><rect x="765.0" y="76" width="112.5" height="28" fill="#E63946"><title>Absent, 30s to 35s</title></rect><rect x="877.5" y="4" width="112.5" height="28" fill="#3CB44B"><title>Focused, 35s to 40s</title></rect><text x="90" y="124" text-anchor="middle">0s</text><text x="315" y="124" text-anchor="middle">10s</text><text x="540" y="124" text-anchor="middle">20s</text><text x="765" y="124" text-anchor="middle">30s</text><text x="990" y="124" text-anchor="middle">40s</text></svg>
+  </div>
+
+  <div class="chart-wrap">
+    <div class="chart-title">State Distribution</div>
+    <div class="bar-row"><span>Focused</span><div class="bar"><div style="width:62.5%;background:#3CB44B"></div></div><span>62.5%</span></div><div class="bar-row"><span>Drifting</span><div class="bar"><div style="width:25.0%;background:#4578E6"></div></div><span>25.0%</span></div><div class="bar-row"><span>Absent</span><div class="bar"><div style="width:12.5%;background:#E63946"></div></div><span>12.5%</span></div>
+  </div>
+
+  <div class="privacy-note">
+    <span>Privacy:</span> no camera picture is written to disk.
+    The name you gave, times, labels and a score per label are stored on this machine.
+    Head angles and eye positions are stored only with <code>--collect</code>, in a CSV file.
+  </div>
+
+</body>
+</html>

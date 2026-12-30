@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Attention Drift Detector</title>
+<style>
+  :root { --bg:#ffffff; --text:#1d2026; --soft:#5b6270; --panel:#f3f4f6; --line:#dfe2e7; --accent:#0b6e5f; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#14161a; --text:#e7e9ed; --soft:#a2a9b6; --panel:#1e2127; --line:#30343c; --accent:#5cc9b5; }
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:17px/1.65 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  main { max-width:760px; margin:0 auto; padding:56px 20px 80px; }
+  h1 { font-size:2.1rem; line-height:1.2; margin:0 0 12px; }
+  h2 { font-size:1.35rem; margin:56px 0 12px; }
+  h3 { font-size:1.05rem; margin:32px 0 8px; }
+  p, ul, ol { margin:0 0 16px; }
+  li { margin-bottom:8px; }
+  a { color:var(--accent); }
+  .lead { font-size:1.2rem; color:var(--soft); }
+  .note { font-size:.92rem; color:var(--soft); }
+  pre { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:14px 16px; overflow-x:auto; font:13px/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; margin:0 0 16px; }
+  code { font:.9em ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background:var(--panel); padding:1px 5px; border-radius:4px; overflow-wrap:anywhere; }
+  pre code { background:none; padding:0; font:inherit; overflow-wrap:normal; }
+  .frames { display:grid; grid-template-columns:repeat(auto-fit, minmax(240px, 1fr)); gap:20px; margin:20px 0; }
+  figure { margin:0; }
+  img { display:block; width:100%; height:auto; border-radius:8px; border:1px solid var(--line); }
+  figcaption { font-size:.92rem; color:var(--soft); margin-top:6px; }
+  .key { border-left:4px solid var(--accent); padding-left:16px; }
+  .steps { display:block; width:100%; max-width:440px; margin:20px auto 24px; }
+  .steps .shell { fill:none; stroke:var(--accent); stroke-width:2; }
+  .steps .box { fill:var(--panel); stroke:var(--line); }
+  .steps .arrow { stroke:var(--soft); stroke-width:2; fill:none; }
+  .steps text { fill:var(--text); font-size:15px; font-weight:600; }
+  .steps .soft { fill:var(--soft); font-size:13px; font-weight:400; }
+  .steps .edge { fill:var(--accent); font-size:14px; }
+  .lanes { margin:20px 0 6px; font-size:.88rem; color:var(--soft); }
+  .lane { display:grid; grid-template-columns:70px 1fr; gap:10px; align-items:center; margin:6px 0; }
+  .track { position:relative; height:26px; background:var(--panel); border-radius:4px; }
+  .track b { position:absolute; top:0; bottom:0; border-radius:3px; }
+  .focused b { background:#3cb44b; } .drifting b { background:#4578e6; } .absent b { background:#e63946; }
+  .ticks { position:relative; height:20px; }
+  .ticks span { position:absolute; transform:translateX(-50%); white-space:nowrap; }
+  .ticks span:last-child { transform:translateX(-100%); }
+  .bell { position:absolute; top:-4px; bottom:-4px; width:3px; background:var(--text); }
+  .scroll { overflow-x:auto; margin:0 0 16px; }
+  table { border-collapse:collapse; width:100%; font-size:.95rem; line-height:1.45; }
+  th, td { text-align:left; vertical-align:top; padding:8px 12px 8px 0; border-bottom:1px solid var(--line); }
+  th { color:var(--soft); font-weight:600; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>Attention Drift Detector</h1>
+<p class="lead">A small program that notices when you have looked away from your work, and gives you a short reminder. It runs on your own computer and never saves video.</p>
+
+<h2>The problem</h2>
+<p>A student sits down to study for an hour. Her phone lights up. She looks down "for a second", and ten minutes are gone.</p>
+<p>She never decided to stop. She just did not notice. A website blocker does not help, because the phone is not on the computer. And she does not want a camera app that sends video of her to a company.</p>
+
+<h2>What it does</h2>
+<p>The program looks at you through the laptop camera. Many times a second it asks two simple questions: is there a face, and is it turned towards the screen?</p>
+<ul>
+  <li><strong>Focused:</strong> your head points at the screen, and your eyes are not in the left or right corner.</li>
+  <li><strong>Drifting:</strong> your head is turned, or tilted up or down, or your eyes stay in the left or right corner.</li>
+  <li><strong>Absent:</strong> nobody is in front of the camera.</li>
+</ul>
+
+<svg class="steps" viewBox="0 0 360 440" role="img" aria-label="The steps, all on your own computer: camera picture, points on the face, direction of head and eyes, a label every second, a reminder. Nothing leaves your computer.">
+  <rect class="shell" x="2" y="2" width="356" height="436" rx="14"/>
+  <text class="edge" x="180" y="28" text-anchor="middle">Your computer. Nothing leaves it.</text>
+  <rect class="box" x="20" y="44" width="320" height="58" rx="8"/>
+  <text x="36" y="68">1. Camera picture</text>
+  <text class="soft" x="36" y="88">looked at for a moment, then dropped</text>
+  <path class="arrow" d="M180 104v16m-5-6 5 6 5-6"/>
+  <rect class="box" x="20" y="124" width="320" height="58" rx="8"/>
+  <text x="36" y="148">2. Points on the face</text>
+  <text class="soft" x="36" y="168">eyes, nose, mouth, or: no face found</text>
+  <path class="arrow" d="M180 184v16m-5-6 5 6 5-6"/>
+  <rect class="box" x="20" y="204" width="320" height="58" rx="8"/>
+  <text x="36" y="228">3. Where head and eyes point</text>
+  <text class="soft" x="36" y="248">compared with how you normally sit</text>
+  <path class="arrow" d="M180 264v16m-5-6 5 6 5-6"/>
+  <rect class="box" x="20" y="284" width="320" height="58" rx="8"/>
+  <text x="36" y="308">4. A label for every second</text>
+  <text class="soft" x="36" y="328">focused, drifting or absent; kept for the report</text>
+  <path class="arrow" d="M180 344v16m-5-6 5 6 5-6"/>
+  <rect class="box" x="20" y="364" width="320" height="58" rx="8"/>
+  <text x="36" y="388">5. A reminder</text>
+  <text class="soft" x="36" y="408">after about 5 seconds of drifting in a row</text>
+</svg>
+<p>It first spends 30 seconds learning how you normally sit. This is called calibration (setting your own zero point). Your face must be visible during that time. If it is not, the program says so. After a minute it stops waiting and uses its standard limits.</p>
+<p>After that, about 5 seconds of drifting in a row brings one reminder. Then it stays quiet for at least 3 minutes. If you drift again in that time and are still away when it ends, the reminder comes then.</p>
+<p>A phone in your lap is a special case. If you bend your head far down, the camera can no longer find your face. On a drawn face this happened at 48 degrees (<a href="evidence/10-angle-sweep.txt">evidence/10-angle-sweep.txt</a>). So there is a rule of thumb: if your face disappears while you were looking down, the program keeps counting it as drifting for up to a minute. If your face disappears in any other way, you are absent.</p>
+<p>From reading the code, each camera picture is held in memory for a moment and then dropped. What stays on your disk is the name you gave, a list of times and labels, such as "focused" or "drifting", with a score, and the report page made from it. Angles of the head and eyes are saved only if you ask for that with <code>--collect</code>.</p>
+
+<h2>See it work</h2>
+<p>No real person was filmed for this. The clip below is a computer drawing that follows a fixed script, so we know what the program should say at every second. The program itself is the real one. It does not know that the face is drawn.</p>
+<pre><code>bash scripts/demo.sh</code></pre>
+<p>The clip is 45 seconds long. At the end the demo judges itself. <code>DEMO_OK</code> means: in every step of the script the program gave the right label, with at most one late second, and it sent exactly one reminder. If not, it names the step that went wrong.</p>
+
+<div class="frames">
+  <figure><img src="1-learning.jpg" width="640" height="480" alt="Drawn face looking ahead, with a progress bar"><figcaption>Second 3. Learning how this person sits.</figcaption></figure>
+  <figure><img src="2-focused.jpg" width="640" height="480" alt="Drawn face looking ahead, label: focused"><figcaption>Second 9. Looks at the screen: focused.</figcaption></figure>
+  <figure><img src="3-glance.jpg" width="640" height="480" alt="Drawn face turned to the side, label: drifting, 0 alerts"><figcaption>Second 13. A 2 second glance: drifting, but no reminder.</figcaption></figure>
+  <figure><img src="4-phone.jpg" width="640" height="480" alt="Drawn face looking down, label: drifting, 1 alert"><figcaption>Second 26. Looking down at a phone: one reminder was sent.</figcaption></figure>
+  <figure><img src="5-away.jpg" width="640" height="480" alt="Empty room, label: absent"><figcaption>Second 37. Left the desk: absent, and no nagging.</figcaption></figure>
+  <figure><img src="6-back.jpg" width="640" height="480" alt="Drawn face looking ahead again, label: focused"><figcaption>Second 43. Back at work: focused again.</figcaption></figure>
+</div>
+<p class="note">These are frames from the preview window, saved by <code>docs/showcase/make_images.py</code>. The number next to the label is a fixed score from the rules, not a measured chance of being right.</p>
+
+<h3>What the terminal shows while the clip plays</h3>
+<p>The number is the second of the clip. The glance to the side at second 12 brings nothing. The look at the phone starts at second 20, and the reminder comes at second 26.</p>
+<pre><code> 12 s: glances to the side
+ 14 s: looks at the screen
+ 20 s: looks down at a phone
+ 26 s: REMINDER [Attention Drift Detector] Take a breath — bring your gaze back to the screen.
+ 28 s: looks at the screen
+ 34 s: leaves the desk
+ 39 s: looks at the screen</code></pre>
+<p class="note">The program also asks the computer to show the reminder as a pop-up message. The pop-up itself could not be checked in this test.</p>
+
+<h3>The same clip as a timeline</h3>
+<p>This is what the program said, from second 5, when it had finished learning, to second 45. The dark line is the reminder.</p>
+<div class="lanes" role="img" aria-label="Focused from second 5 to 13, 15 to 21, 29 to 35 and 40 to 45. Drifting from 13 to 15 and 21 to 29, with the reminder at 26. Absent from 35 to 40.">
+  <div class="lane focused"><span>focused</span><div class="track"><b style="left:0;width:20%"></b><b style="left:25%;width:15%"></b><b style="left:60%;width:15%"></b><b style="left:87.5%;width:12.5%"></b></div></div>
+  <div class="lane drifting"><span>drifting</span><div class="track"><b style="left:20%;width:5%"></b><b style="left:40%;width:20%"></b><span class="bell" style="left:52.5%"></span></div></div>
+  <div class="lane absent"><span>absent</span><div class="track"><b style="left:75%;width:12.5%"></b></div></div>
+  <div class="lane"><span></span><div class="ticks"><span style="left:3%">5 s</span><span style="left:25%">15 s</span><span style="left:50%">25 s</span><span style="left:75%">35 s</span><span style="left:100%">45 s</span></div></div>
+</div>
+
+<h3>The script against the program</h3>
+<pre><code>Clip time   The drawn person         Should be  The tool said, second by second
+ 5 to 12 s  looks at the screen      focused    focused 7
+12 to 14 s  glances to the side      drifting   focused 1, drifting 1
+14 to 20 s  looks at the screen      focused    focused 5, drifting 1
+20 to 28 s  looks down at a phone    drifting   drifting 7, focused 1
+28 to 34 s  looks at the screen      focused    focused 5, drifting 1
+34 to 39 s  leaves the desk          absent     absent 4, focused 1
+39 to 45 s  looks at the screen      focused    focused 5, absent 1
+
+Same label in 34 of 40 seconds. Reminders sent: 1.
+Labels change about half a second late, because each one is a vote over the last second.
+
+DEMO_OK: every step got the right label, with at most one late second, and one reminder came.</code></pre>
+<p>The program agreed with the script in 34 of 40 seconds. The other 6 are each the first second after a change, because the program waits for a clear majority before it changes its mind.</p>
+<p>The same clip with only 15 pictures a second, as a slow camera would give, brings the same result: 34 of 40 seconds and one reminder (<a href="evidence/13-slow-camera.txt">evidence/13-slow-camera.txt</a>).</p>
+<p class="note">Full output: <a href="evidence/28-demo.txt">evidence/28-demo.txt</a>. The late seconds: <a href="evidence/12-late-seconds.txt">evidence/12-late-seconds.txt</a></p>
+
+<h3>The report you get at the end</h3>
+<p>One page with the share of focused time, the longest focused stretch and a timeline. <a href="sample-report.html">Open the report from this demo run</a>. It loads nothing from the internet. Its total time also counts the 5 seconds of learning at the start.</p>
+
+<h2>What it catches and what it misses</h2>
+<p>The same drawn head was put into 51 short situations and sent through the real program. They were picked to find the limits. So the counts say nothing about how often the program is right in daily use, and nothing about real people.</p>
+<div class="scroll"><table>
+  <tr><th>For 8 seconds the drawn person ...</th><th>The program said</th><th>Reminder</th></tr>
+  <tr><td>tilts the head down by 20 to 75 degrees</td><td>drifting</td><td>yes</td></tr>
+  <tr><td>turns the head to the side by 20 to 60 degrees</td><td>drifting</td><td>yes</td></tr>
+  <tr><td>moves only the eyes, at least half way to the side</td><td>drifting</td><td>yes</td></tr>
+  <tr><td>looks down at a phone, in a very dark or pale picture</td><td>drifting</td><td>yes</td></tr>
+  <tr><td>turns or tilts the head by only 15 degrees</td><td>drifting</td><td>yes, perhaps too early</td></tr>
+  <tr><td><strong>Missed:</strong> turns the head by 80 degrees, or up by 70</td><td>absent</td><td>no</td></tr>
+  <tr><td><strong>Missed:</strong> moves only the eyes up, down or into a lower corner</td><td>focused</td><td>no</td></tr>
+  <tr><td><strong>Missed:</strong> sits so far away that the face fills 7% of the picture's width or less</td><td>absent</td><td>no</td></tr>
+  <tr><td><strong>Missed:</strong> sits half outside the picture</td><td>absent</td><td>no</td></tr>
+  <tr><td><strong>Wrong:</strong> looks down for 2 seconds, then leaves the desk</td><td>drifting</td><td>one that nobody needs</td></tr>
+</table></div>
+<p>Glances of 1 to 4 seconds brought no reminder, glances of 5 seconds and more did. In all, 36 situations came out as they should, 11 did not, and 4 lie in between (<a href="evidence/15-blind-spots.txt">evidence/15-blind-spots.txt</a>). One of the 11 is not in the table: with a face that fills 10% of the picture's width, the reminder came, but the program had not finished learning in time. A dark drawing has none of the noise that a real camera adds in the dark.</p>
+
+<h2>How it helps you</h2>
+<ul>
+  <li><strong>You can notice sooner.</strong> The reminder comes after about 5 seconds of drifting, not after ten lost minutes.</li>
+  <li><strong>It does not nag.</strong> Short glances and breaks away from the desk are left alone.</li>
+  <li><strong>You can stop at any time.</strong> The session is saved, also when you stop it with <code>Ctrl+C</code>. If the program is killed by force, the labels up to the last half minute are still there. If you stop in the first 30 seconds, while it is still learning, there is nothing to judge yet. Then the session gets no focus share and no report, and it does not count in your trends (<a href="evidence/20-stopped-sessions.txt">evidence/20-stopped-sessions.txt</a>).</li>
+  <li><strong>You see your own pattern.</strong> The report shows when you drifted, so you can plan breaks around it.</li>
+  <li><strong>It stays private.</strong> No account, no upload, no saved video. One command deletes a session together with its report. Trends pages you made earlier can still show its short number (<a href="evidence/18-privacy.txt">evidence/18-privacy.txt</a>).</li>
+</ul>
+
+<h2>What was broken before</h2>
+<p>Making this demo showed that the live mode did not start at all, and that a face looking straight at the camera was read as badly tilted. Both are fixed (<a href="evidence/02-face-finder-before.txt">evidence/02-face-finder-before.txt</a>, <a href="evidence/03-head-angles.txt">evidence/03-head-angles.txt</a>).</p>
+<p>The program also no longer uses a Google software package that can send usage statistics. It runs the same face model without it (<a href="evidence/08-usage-reporter.txt">evidence/08-usage-reporter.txt</a>).</p>
+<p>Later checks found more faults. Stopping with <code>Ctrl+C</code> lost the session. A long drift soon after a reminder brought no second one. Slow cameras made the reminder late. Eyes never counted, and a phone in the lap was read as "absent".</p>
+<p>The last round was about keeping promises. A deleted session left its report behind. A website could have asked the program's local web page for your sessions. The charts needed the internet. With a too new Python, the first run broke the setup for good. A normal install left out most of the program. And a session that you stopped while the program was still learning counted as 0% focus, and pulled your average down. The trends page also showed 0% focus for a week in which you had not used the program at all. The optional live web page said that nothing was running while the program was still learning, and its chart of the last 14 days also showed older days (<a href="evidence/29-live-page.txt">evidence/29-live-page.txt</a>). All of these are fixed, and all 213 automatic tests pass (<a href="evidence/27-tests.txt">evidence/27-tests.txt</a>).</p>
+
+<h2>What it does not do yet</h2>
+<ul class="key" style="list-style-position:inside">
+  <li><strong>It is not tested on real people.</strong> The numbers above come from one drawn person. Nobody has compared its labels with what a real person was doing.</li>
+  <li><strong>This version has not been run with a live camera.</strong> No camera was available when it was fixed. The demo uses a clip in place of the camera.</li>
+  <li><strong>It sees where your head points, not what you think.</strong> You can stare at the screen and daydream. You can also look away to think or take notes, and that counts as drifting.</li>
+  <li><strong>Eyes count only to the left and right.</strong> The limit was set on a drawn face, not on real eyes. Eyes that only move up or down, or into a lower corner, are not recognised (<a href="evidence/09-gaze.txt">evidence/09-gaze.txt</a>). On a very wide screen, reading at the edge may count as drifting.</li>
+  <li><strong>The phone in the lap is a guess.</strong> The program does not see a phone. If you look down and then leave the desk, you may get one reminder that you did not need. After a minute without a face it always says "absent".</li>
+  <li><strong>Head tilt is approximate.</strong> On drawn faces it was off by 5 degrees on average, and sideways turns by 1.9 (<a href="evidence/03-head-angles.txt">evidence/03-head-angles.txt</a>). A real face can be further off.</li>
+  <li><strong>Nobody has tested if the reminders help people focus.</strong></li>
+  <li><strong>The pop-up exists on a Mac and on Linux only.</strong> On Windows the reminder is a line in the terminal with a beep.</li>
+</ul>
+
+<h2>What is left to do</h2>
+<p>Next steps:</p>
+<ul>
+  <li>Test it on real people, and compare its labels with what a person who watched them wrote down. The command that does this comparison is ready (<a href="evidence/19-score.txt">evidence/19-score.txt</a>, tried on the drawn clip). The recordings and the notes are missing.</li>
+  <li>Run it for the first time with a live camera, and see the pop-up appear.</li>
+  <li>Try the limits for head and eyes on a large screen. They may be too tight there.</li>
+  <li>Add a licence file for this project's own code.</li>
+  <li>Collect new data for the optional learning model and train it again. The older data and the older model hold wrong head angles, and the program now refuses them.</li>
+</ul>
+<p>These are not built or not checked yet:</p>
+<ul>
+  <li>Windows and Linux have not been run.</li>
+  <li>A first setup on a new computer has not been run with this version, because it needs the internet. No result of the automatic check on GitHub is recorded here.</li>
+  <li>This page, the live web page and the trends page have not been looked at in a browser. They were only checked by scripts.</li>
+  <li>When a session ends, the live web page can keep showing its last label, for example FOCUSED. Only the small line at the top then says that the server is not reachable (<a href="evidence/final-check1-tests.txt">evidence/final-check1-tests.txt</a>).</li>
+</ul>
+
+<h2>Try it</h2>
+<p>You need Python 3.11 or 3.12. Newer versions do not work yet. The demo looks for a fitting one, and tells you if there is none.</p>
+<ol>
+  <li>Open a terminal in the project folder.</li>
+  <li>Run the demo. The first run also installs what it needs, into a folder inside the project. That takes an internet connection.
+    <pre><code>bash scripts/demo.sh</code></pre></li>
+  <li>To use your own camera, run this. Look at the screen for the first 30 seconds while it learns how you sit. To stop, press <code>q</code> in the picture window or <code>Ctrl+C</code> in the terminal.
+    <pre><code>.venv/bin/python -m attention_drift_detector.cli.main realtime</code></pre></li>
+</ol>
+<p class="note">Your computer will ask for permission to use the camera. The face finding model is Google's MediaPipe Face Landmarker. It comes with the project and runs on your computer, so nothing is downloaded or sent while you use it.</p>
+
+</main>
+</body>
+</html>

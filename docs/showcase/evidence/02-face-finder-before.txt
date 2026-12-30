@@ -1,0 +1,16 @@
+$ .venv/bin/python -c "from attention_drift_detector.tracking.face_mesh_extractor import FaceMeshExtractor; FaceMeshExtractor()"    (before any change)
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+  File "<project folder>/attention_drift_detector/tracking/face_mesh_extractor.py", line 24, in __init__
+    face_mesh_cls = self._resolve_face_mesh_class()
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<project folder>/attention_drift_detector/tracking/face_mesh_extractor.py", line 70, in _resolve_face_mesh_class
+    raise RuntimeError(
+RuntimeError: 
+
+MediaPipe FaceMesh not found (installed version: 1.0.1).
+The legacy Solutions API was removed in MediaPipe ≥ 0.10.14.
+Fix: downgrade to a compatible version:
+
+    pip install 'mediapipe==0.10.13'
+

@@ -1,0 +1,28 @@
+$ .venv/bin/python docs/showcase/evidence/stopped_sessions_check.py
+Ctrl+C after about 12 seconds
+  labels stored:  12, one per second
+  end time:       stored
+  focus share:    100%
+  in the trends:  yes
+  report page:    written
+  exit code:      0
+  program said:   stopped, session saved
+
+killed by force after about 36 seconds
+  labels stored:  30, one per second
+  end time:       missing
+  focus share:    missing
+  in the trends:  no
+  report page:    none
+  exit code:      -9
+  program said:   nothing
+
+Ctrl+C while learning, which takes 30 seconds, after about 12 seconds
+  labels stored:  0, one per second
+  end time:       stored
+  focus share:    missing
+  in the trends:  no
+  report page:    none
+  exit code:      0
+  program said:   stopped, session saved
+

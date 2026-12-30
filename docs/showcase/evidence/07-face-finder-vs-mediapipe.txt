@@ -1,0 +1,4 @@
+$ .venv/bin/python docs/showcase/evidence/face_finder_check.py        (with mediapipe 1.1.0 installed for the comparison)
+face found by both: 89 of 89 pictures
+average distance between the points: 0.9 % of the face width
+average difference in head angle: tilt 1.1, turn 1.0 degrees

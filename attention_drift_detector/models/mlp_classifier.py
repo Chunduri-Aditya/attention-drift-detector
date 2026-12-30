@@ -7,12 +7,14 @@ if the model file is missing or fails to load.
 """
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from ..common.types import AttentionEvent, FrameFeatures
 
+from ..common.types import FEATURE_VERSION
 from ..config.paths import MODELS_DIR
 
 _DEFAULT_MODEL_PATH = MODELS_DIR / "attention_model.joblib"
@@ -43,8 +45,21 @@ class MLAttentionClassifier:
 
     @classmethod
     def load(cls, model_path: Path = _DEFAULT_MODEL_PATH) -> "MLAttentionClassifier | None":
-        """Return a loaded classifier, or None if no model exists."""
+        """Return a loaded classifier, or None (and print why) if there is none that fits."""
         if not model_path.exists():
+            print(f"[classifier] no trained model at {model_path}; using rule-based.")
+            return None
+        facts = model_path.with_suffix(".json")  # written next to the model by trainer.py
+        try:
+            version = json.loads(facts.read_text(encoding="utf-8")).get("feature_version") if facts.exists() else None
+        except (OSError, ValueError, AttributeError) as exc:  # damaged, or not the facts trainer.py writes
+            print(f"[classifier] {facts.name} next to the model is damaged ({exc}); using rule-based.")
+            return None
+        if version != FEATURE_VERSION:
+            print(
+                f"[classifier] {model_path.name} was trained with an older way of measuring head and eyes, "
+                "so it does not fit; using rule-based. Collect new data and train again."
+            )
             return None
         try:
             import joblib
@@ -88,9 +103,11 @@ class MLAttentionClassifier:
             features.face_visibility,
         ]], dtype=np.float32)
 
-        label_idx = int(self._pipeline.predict(vec)[0])
+        # One column per label seen in training, which can be fewer than three
         proba = self._pipeline.predict_proba(vec)[0]
-        confidence = float(proba[label_idx])
+        column = int(proba.argmax())
+        label_idx = int(self._pipeline.classes_[column])
+        confidence = float(proba[column])
 
         state_map = {
             0: AttentionState.FOCUSED,

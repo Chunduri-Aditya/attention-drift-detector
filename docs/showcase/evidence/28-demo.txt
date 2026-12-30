@@ -1,0 +1,38 @@
+$ ATTENTION_DEMO_DIR="<temp folder>/demo" bash scripts/demo.sh        (the home folder is shown as ~)
+Playing a 45 second clip of a drawn person. The first 5 seconds teach the tool the resting pose.
+One reminder should come: while the person looks down at a phone, and not for the short glance.
+
+[calibrate] Sit naturally, look at your screen — 5s calibration window starting...
+  0 s: looks at the screen
+
+[calibrate] Calibration complete (151 samples)  baseline yaw=-1.4°  pitch=-2.0°  gaze=(-0.016, -0.032)  thresholds yaw=±10.0°  pitch=[-10.0°, +10.0°]
+
+ 12 s: glances to the side
+ 14 s: looks at the screen
+ 20 s: looks down at a phone
+ 26 s: REMINDER [Attention Drift Detector] Take a breath — bring your gaze back to the screen.
+ 28 s: looks at the screen
+ 34 s: leaves the desk
+ 39 s: looks at the screen
+
+session_end  id=eb60f144  focus=62.2%  alerts=1  calibrated=yes
+report saved → <temp folder>/demo/reports/session_eb60f144_20261227_230133.html
+
+Clip time   The drawn person         Should be  The tool said, second by second
+ 5 to 12 s  looks at the screen      focused    focused 7
+12 to 14 s  glances to the side      drifting   focused 1, drifting 1
+14 to 20 s  looks at the screen      focused    focused 5, drifting 1
+20 to 28 s  looks down at a phone    drifting   drifting 7, focused 1
+28 to 34 s  looks at the screen      focused    focused 5, drifting 1
+34 to 39 s  leaves the desk          absent     absent 4, focused 1
+39 to 45 s  looks at the screen      focused    focused 5, absent 1
+
+Same label in 34 of 40 seconds. Reminders sent: 1.
+Labels change about half a second late, because each one is a vote over the last second.
+
+DEMO_OK: every step got the right label, with at most one late second, and one reminder came.
+
+Open the report saved above in any browser. [One sentence of the older script left out on 2026-12-29. scripts/demo.sh now prints: It loads nothing from the internet.]
+Now with your own camera (stop with q in the picture window, or Ctrl+C here):
+  .venv/bin/python -m attention_drift_detector.cli.main realtime
+exit code: 0

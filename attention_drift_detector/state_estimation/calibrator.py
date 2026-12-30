@@ -24,6 +24,9 @@ from datetime import datetime
 from typing import Sequence
 
 from ..common.types import FrameFeatures
+from ..config.settings import settings
+
+FAR_FROM_STRAIGHT_DEG = 20.0
 
 
 @dataclass
@@ -42,8 +45,8 @@ class CalibrationResult:
     yaw_threshold: float = 25.0
     pitch_up_threshold: float = 20.0
     pitch_down_threshold: float = -30.0
-    gaze_x_threshold: float = 0.28
-    gaze_y_threshold: float = 0.26
+    gaze_x_threshold: float = settings.gaze.x
+    gaze_y_threshold: float = settings.gaze.y
 
     # Metadata
     n_samples: int = 0
@@ -59,12 +62,23 @@ class CalibrationResult:
             f"pitch=[{self.pitch_down_threshold:.1f}°, +{self.pitch_up_threshold:.1f}°]"
         )
 
+    def warning(self) -> str:
+        """Empty, or a plain sentence when the learned pose is far from straight ahead."""
+        away = max(abs(self.mean_yaw), abs(self.mean_pitch))
+        if away <= FAR_FROM_STRAIGHT_DEG:
+            return ""
+        return (
+            f"Warning: while it learned, your head was turned {away:.0f} degrees away from the camera. "
+            "That now counts as looking at the screen. If it was not, stop and start again."
+        )
+
 
 class Calibrator:
     """
     Collects FrameFeatures for `window_seconds` then computes personal
     thresholds.  Call `update()` each frame; `is_done` goes True when
-    the window closes.
+    the window closes. With `now_s` the window is measured in seconds with a
+    visible face, without it in frames.
     """
 
     # Multiplier on std dev to set adaptive thresholds (wider = more tolerant)
@@ -76,11 +90,20 @@ class Calibrator:
     _MIN_PITCH_UP: float = 10.0
     _MAX_PITCH_DOWN: float = -10.0
     _MIN_PITCH_DOWN: float = -45.0
-    _MAX_GAZE: float = 0.40
-    _MIN_GAZE: float = 0.12
+    _MAX_GAZE_X: float = 0.20
+    _MIN_GAZE_X: float = settings.gaze.x
+    _MAX_GAZE_Y: float = 0.40
+    _MIN_GAZE_Y: float = settings.gaze.y
+    # A camera that freezes must not fill the window with one picture
+    _MAX_STEP_S: float = 0.5
+    _MIN_SAMPLES: int = 10
 
     def __init__(self, window_seconds: float = 30.0, fps: int = 30) -> None:
-        self._required = max(10, int(window_seconds * max(1, fps)))
+        self._window_s = window_seconds
+        self._required = max(self._MIN_SAMPLES, int(window_seconds * max(1, fps)))
+        self._visible_s = 0.0
+        self._first_s: float | None = None  # both stay None when updates carry no time
+        self._last_s: float | None = None
         self._samples: list[FrameFeatures] = []
         self._result: CalibrationResult = CalibrationResult()
 
@@ -99,27 +122,51 @@ class Calibrator:
         """0.0 → 1.0 progress through calibration window."""
         if self._result.completed:
             return 1.0
+        if self._last_s is not None:
+            return min(1.0, self._visible_s / max(1e-6, self._window_s))
         return min(1.0, len(self._samples) / self._required)
+
+    @property
+    def gave_up(self) -> bool:
+        """True when twice the window has passed without enough time with a face."""
+        if self._result.completed or self._first_s is None or self._last_s is None:
+            return False
+        return self._last_s - self._first_s >= 2 * self._window_s
 
     @property
     def seconds_remaining(self) -> float:
         if self._result.completed:
             return 0.0
+        if self._last_s is not None:
+            return max(0.0, self._window_s - self._visible_s)
         frames_left = max(0, self._required - len(self._samples))
         return frames_left / max(1, self._required) * (self._required / 30.0)
 
-    def update(self, features: FrameFeatures) -> bool:
+    def update(self, features: FrameFeatures, now_s: float | None = None) -> bool:
         """
         Feed one frame.  Returns True the moment calibration completes.
-        Only counts frames where the face is visible.
+        Only counts frames (or time) where the face is visible.
         """
         if self._result.completed:
             return False
 
+        step_s = 0.0
+        if now_s is not None:
+            if self._first_s is None or self._last_s is None:
+                self._first_s = now_s
+            else:
+                step_s = min(self._MAX_STEP_S, now_s - self._last_s)
+            self._last_s = now_s
+
         if features.face_visibility >= 0.7:
             self._samples.append(features)
+            self._visible_s += step_s
 
-        if len(self._samples) >= self._required:
+        if now_s is None:
+            enough = len(self._samples) >= self._required
+        else:
+            enough = self._visible_s >= self._window_s and len(self._samples) >= self._MIN_SAMPLES
+        if enough:
             self._compute()
             return True
         return False
@@ -147,8 +194,8 @@ class Calibrator:
         yaw_thresh = _clamp(self._K_STD * std_yaw, self._MIN_YAW, self._MAX_YAW)
         pitch_up   = _clamp(self._K_STD * std_pitch, self._MIN_PITCH_UP, self._MAX_PITCH_UP)
         pitch_down = _clamp(-self._K_STD * std_pitch, self._MIN_PITCH_DOWN, self._MAX_PITCH_DOWN)
-        gaze_x     = _clamp(self._K_STD * std_gx + abs(mean_gx), self._MIN_GAZE, self._MAX_GAZE)
-        gaze_y     = _clamp(self._K_STD * std_gy + abs(mean_gy), self._MIN_GAZE, self._MAX_GAZE)
+        gaze_x     = _clamp(self._K_STD * std_gx, self._MIN_GAZE_X, self._MAX_GAZE_X)
+        gaze_y     = _clamp(self._K_STD * std_gy, self._MIN_GAZE_Y, self._MAX_GAZE_Y)
 
         self._result = CalibrationResult(
             mean_yaw=mean_yaw,

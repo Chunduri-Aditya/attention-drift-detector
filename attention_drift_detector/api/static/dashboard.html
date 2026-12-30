@@ -3,7 +3,6 @@
 <head>
 <meta charset="utf-8">
 <title>Attention Drift Detector — Dashboard</title>
-<script src="https://cdn.plot.ly/plotly-2.27.0.min.js"></script>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body { background: #0d1117; color: #e6edf3; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; min-height: 100vh; padding: 1.5rem; }
@@ -22,6 +21,7 @@
   #state-pill.focused  { background: #0d3522; color: #3fb950; border: 2px solid #3fb950; }
   #state-pill.drifting { background: #341d00; color: #d29922; border: 2px solid #d29922; }
   #state-pill.absent   { background: #2d1218; color: #f85149; border: 2px solid #f85149; }
+  #state-pill.learning { background: #0d2238; color: #58a6ff; border: 2px solid #58a6ff; }
   #state-pill.idle     { background: #161b22; color: #484f58; border: 2px solid #30363d; }
 
   /* Stat cards */
@@ -76,7 +76,7 @@
 
 <div class="chart-section">
   <h2>Live Attention Timeline (last 120 s)</h2>
-  <div id="timeline" style="height:180px"></div>
+  <div id="timeline"></div>
 </div>
 
 <div class="bottom-row">
@@ -89,7 +89,7 @@
   </div>
   <div class="chart-section">
     <h2>14-Day Focus Trend</h2>
-    <div id="trend-chart" style="height:220px"></div>
+    <div id="trend-chart"></div>
   </div>
 </div>
 
@@ -98,77 +98,77 @@
 </div>
 
 <script>
-// ── chart config ──────────────────────────────────────────────────────────────
-const DARK = {
-  paper_bgcolor: "#161b22", plot_bgcolor: "#161b22",
-  font: { color: "#c9d1d9", size: 11 },
-  margin: { t: 5, b: 35, l: 45, r: 10 },
-  xaxis: { gridcolor: "#21262d", linecolor: "#30363d", zeroline: false },
-  yaxis: { gridcolor: "#21262d", linecolor: "#30363d", zeroline: false },
-};
-const CFG = { responsive: true, displayModeBar: false };
+// ── charts, drawn here as SVG so that the page needs no internet ───────────────
+const esc = v => String(v).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+const svg = (name, width, height, marks) =>
+  `<svg viewBox="0 0 ${width} ${height}" width="100%" role="img" aria-label="${name}" font-size="12" fill="#8b949e">${marks}</svg>`;
 
-// ── timeline (ring buffer, 120 points @ 1s) ───────────────────────────────────
+// ── timeline: one lane per state, one block per second, the newest on the right ──
 const MAX_PTS = 120;
-const tlTimes = [], tlVals = [], tlColors = [];
-const STATE_VAL = { focused: 1, drifting: 0.5, absent: 0 };
+const seen = [];  // { time, state }
+const LANES = ["focused", "drifting", "absent"];
 const STATE_COLOR = { focused: "#3fb950", drifting: "#d29922", absent: "#f85149" };
 
-Plotly.newPlot("timeline", [{
-  x: tlTimes, y: tlVals, type: "scatter", mode: "lines+markers",
-  line: { color: "#58a6ff", width: 1.5 },
-  marker: { color: tlColors, size: 5 },
-  hovertemplate: "%{x}<br>State: %{text}<extra></extra>",
-  text: [],
-  yaxis: "y",
-}], {
-  ...DARK,
-  yaxis: { ...DARK.yaxis, range: [-0.1, 1.1], tickvals: [0, 0.5, 1], ticktext: ["Absent", "Drifting", "Focused"] },
-}, CFG);
+function drawTimeline() {
+  const left = 80, width = 1200, lane = 34, step = (width - left) / MAX_PTS;
+  const lanes = LANES.map((state, row) =>
+    `<rect x="${left}" y="${row * lane + 4}" width="${width - left}" height="${lane - 8}" fill="#21262d"/>` +
+    `<text x="${left - 10}" y="${row * lane + lane / 2 + 4}" text-anchor="end">${state}</text>`).join("");
+  const blocks = seen.map(({ time, state }, i) => LANES.includes(state)
+    ? `<rect x="${width - (seen.length - i) * step}" y="${LANES.indexOf(state) * lane + 4}" width="${step}" ` +
+      `height="${lane - 8}" fill="${STATE_COLOR[state]}"><title>${esc(time)}: ${state}</title></rect>` : "").join("");
+  const below = lane * LANES.length + 16;
+  const times = [["start", left, "2 minutes ago"], ["middle", (left + width) / 2, "1 minute ago"], ["end", width, "now"]]
+    .map(([anchor, x, text]) => `<text x="${x}" y="${below}" text-anchor="${anchor}">${text}</text>`).join("");
+  document.getElementById("timeline").innerHTML = svg("The last two minutes", width, below + 6, lanes + blocks + times);
+}
 
 function pushTimeline(state) {
-  const now = new Date().toLocaleTimeString();
-  const val = STATE_VAL[state] ?? 0.5;
-  const col = STATE_COLOR[state] ?? "#58a6ff";
-  tlTimes.push(now); tlVals.push(val); tlColors.push(col);
-  const txt = Plotly.d3.select("#timeline").node().__data__?.[0]?.text ?? [];
-  txt.push(state);
-  if (tlTimes.length > MAX_PTS) { tlTimes.shift(); tlVals.shift(); tlColors.shift(); txt.shift(); }
-  Plotly.update("timeline", { x: [tlTimes], y: [tlVals], "marker.color": [tlColors], text: [txt] }, {}, [0]);
+  seen.push({ time: new Date().toLocaleTimeString(), state });
+  if (seen.length > MAX_PTS) seen.shift();
+  drawTimeline();
 }
 
 // ── trend chart ───────────────────────────────────────────────────────────────
-Plotly.newPlot("trend-chart", [{
-  x: [], y: [], type: "scatter", mode: "lines+markers",
-  line: { color: "#58a6ff", width: 2 },
-  marker: { color: "#58a6ff", size: 5 },
-  connectgaps: true,
-  hovertemplate: "%{x}<br>Avg Focus: %{y:.1f}%<extra></extra>",
-}], {
-  ...DARK,
-  yaxis: { ...DARK.yaxis, range: [0, 100], title: "Focus %" },
-}, CFG);
+function drawTrend(days, avg) {
+  const left = 48, top = 12, base = 190, width = 560, step = (width - left) / Math.max(1, days.length);
+  const x = i => left + (i + 0.5) * step, y = focus => base - (base - top) * focus / 100;
+  const grid = [0, 50, 100].map(focus =>
+    `<line x1="${left}" x2="${width}" y1="${y(focus)}" y2="${y(focus)}" stroke="#30363d"/>` +
+    `<text x="${left - 8}" y="${y(focus) + 4}" text-anchor="end">${focus}%</text>`).join("");
+  const line = `<polyline points="${days.map((_, i) => `${x(i)},${y(avg[i])}`).join(" ")}" fill="none" stroke="#58a6ff" stroke-width="2" stroke-linejoin="round"/>`;
+  const dots = days.map((day, i) =>
+    `<circle cx="${x(i)}" cy="${y(avg[i])}" r="5" fill="#58a6ff" stroke="#161b22" stroke-width="2"><title>${esc(day)}: ${avg[i]}% focus</title></circle>`).join("");
+  const every = Math.ceil(days.length / 7);  // no more labels than fit side by side
+  const dates = days.map((day, i) => i % every ? "" : `<text x="${x(i)}" y="210" text-anchor="middle">${esc(day.slice(5))}</text>`).join("");
+  document.getElementById("trend-chart").innerHTML = svg("Average focus per day", width, 220, grid + line + dots + dates);
+}
 
 async function loadTrend() {
   try {
-    const sessions = await (await fetch("/api/sessions")).json();
+    const sessions = await (await fetch("/sessions?limit=500")).json();
+    const first = new Date();  // today and the 13 days before it, as on the trends page
+    first.setHours(0, 0, 0, 0);
+    first.setDate(first.getDate() - 13);
     // group by date
     const byDay = {};
     sessions.forEach(s => {
       if (!s.started_at || s.focus_ratio == null) return;
-      const d = s.started_at.split("T")[0];
+      const t = new Date(s.started_at);
+      if (t < first) return;
+      const d = [t.getFullYear(), t.getMonth() + 1, t.getDate()].map(n => String(n).padStart(2, "0")).join("-");
       (byDay[d] = byDay[d] || []).push(s.focus_ratio * 100);
     });
-    const days = Object.keys(byDay).sort().slice(-14);
+    const days = Object.keys(byDay).sort();
     const avg = days.map(d => +(byDay[d].reduce((a,b) => a+b,0)/byDay[d].length).toFixed(1));
-    Plotly.update("trend-chart", { x: [days], y: [avg] }, {}, [0]);
+    drawTrend(days, avg);
   } catch(e) { /* server not ready */ }
 }
 
 // ── sessions table ────────────────────────────────────────────────────────────
 async function loadSessions() {
   try {
-    const sessions = await (await fetch("/api/sessions?limit=8")).json();
+    const sessions = await (await fetch("/sessions?limit=8")).json();
     const tbody = document.getElementById("sessions-body");
     if (!sessions.length) { tbody.innerHTML = '<tr><td colspan="5" style="color:#484f58">No sessions yet</td></tr>'; return; }
     tbody.innerHTML = sessions.map(s => {
@@ -179,7 +179,7 @@ async function loadSessions() {
         : "—";
       const focusPct = s.focus_ratio != null ? (s.focus_ratio * 100).toFixed(0) + "%" : "—";
       const cls = s.focus_ratio > 0.7 ? "focused" : s.focus_ratio > 0.4 ? "drifting" : "poor";
-      return `<tr><td>${id}</td><td>${started}</td><td>${dur}</td><td class="${cls}">${focusPct}</td><td>${s.drift_events ?? "—"}</td></tr>`;
+      return `<tr><td>${esc(id)}</td><td>${esc(started)}</td><td>${esc(dur)}</td><td class="${cls}">${esc(focusPct)}</td><td>${esc(s.drift_events ?? "—")}</td></tr>`;
     }).join("");
   } catch(e) { /* server not ready */ }
 }
@@ -215,11 +215,13 @@ async function pollLive() {
         statePill.textContent = st.toUpperCase();
         lastState = st;
       }
-      confLabel.textContent = `Confidence: ${((d.confidence || 0) * 100).toFixed(0)}%`;
+      confLabel.textContent = st === "learning"
+        ? "Learning how you sit. Look at the screen."
+        : `Confidence: ${((d.confidence || 0) * 100).toFixed(0)}%`;
 
-      const fp = d.focus_ratio ?? 0;
-      focusVal.textContent = fp + "%";
-      focusVal.className = "stat-val " + (fp >= 70 ? "good" : fp >= 40 ? "medium" : "poor");
+      const fp = d.focus_ratio;  // empty while it learns, which is not 0%
+      focusVal.textContent = fp == null ? "—" : fp + "%";
+      focusVal.className = fp == null ? "stat-val" : "stat-val " + (fp >= 70 ? "good" : fp >= 40 ? "medium" : "poor");
 
       elapsedVal.textContent = fmtElapsed(d.elapsed_seconds || 0);
       alertsVal.textContent = d.drift_alerts ?? 0;
@@ -228,7 +230,7 @@ async function pollLive() {
       pushTimeline(st);
     } else {
       dot.className = "";
-      statusLabel.textContent = "Pipeline not running";
+      statusLabel.textContent = "No live session here. Start one with: realtime --serve-dashboard";
       if (statePill.className !== "idle") {
         statePill.className = "idle";
         statePill.textContent = "IDLE";
@@ -242,6 +244,8 @@ async function pollLive() {
 }
 
 // ── boot ──────────────────────────────────────────────────────────────────────
+drawTimeline();
+drawTrend([], []);
 pollLive();
 loadSessions();
 loadTrend();

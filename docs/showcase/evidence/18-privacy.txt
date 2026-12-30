@@ -1,0 +1,21 @@
+$ .venv/bin/python docs/showcase/evidence/privacy_check.py        (the home folder is shown as ~)
+1. The sample clip with every network call of Python blocked (calls made by compiled parts would not show)
+   tries to reach another computer: 0
+
+2. Files left by that session, with --collect
+   reports/session_a0371dc9_20261227_113922.html
+   sessions/attention_sessions.db
+   sessions/training_a0371dc9_20261227_113922.csv
+
+3. Deleting the session
+   before: 1 session, 40 stored labels
+   after:  0 sessions, 0 stored labels
+   file asked to be removed: reports/session_a0371dc9_20261227_113922.html
+   file asked to be removed: sessions/training_a0371dc9_20261227_113922.csv
+   files of the session it would miss: []
+
+4. The local server, asked for the list of sessions (200 is an answer, 400 a refusal)
+   called as 127.0.0.1:8765      200
+   called as localhost:8765      200
+   called as a-website.example   400
+exit code: 0

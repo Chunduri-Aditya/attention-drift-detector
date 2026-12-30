@@ -1,0 +1,4 @@
+$ ATTENTION_DATA_DIR="<temp folder>/demo" .venv/bin/python docs/showcase/evidence/late_seconds_check.py
+session ab250f75
+seconds with another label than the script: [12, 14, 20, 28, 34, 39]
+seconds at which the script changes:        [12, 14, 20, 28, 34, 39]

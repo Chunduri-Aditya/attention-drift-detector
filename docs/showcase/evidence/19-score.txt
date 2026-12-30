@@ -1,0 +1,18 @@
+$ .venv/bin/python -m attention_drift_detector.cli.main score --marks samples/drawn_person_marks.csv --video samples/drawn_person.mp4 --calibration-seconds 5        (the home folder is shown as ~)
+[calibrate] Sit naturally, look at your screen — 5s calibration window starting...
+
+[calibrate] Calibration complete (151 samples)  baseline yaw=-1.4°  pitch=-2.0°  gaze=(-0.016, -0.032)  thresholds yaw=±10.0°  pitch=[-10.0°, +10.0°]
+
+
+session_end  id=401a2e56  focus=62.2%  alerts=1  calibrated=yes
+
+            The program said
+Marked as   focused   drifting  absent    same label
+focused     22        2         1         22 of 25 (88%)
+drifting    2         8         0         8 of 10 (80%)
+absent      1         0         4         4 of 5 (80%)
+
+Same label in 34 of 40 marked seconds (85%). 0 seconds had no mark.
+Always saying focused would match 25 of 40, so compare with that.
+A label is a vote over the last second, so the first second after each change can count as wrong.
+exit code: 0

@@ -22,9 +22,12 @@ from __future__ import annotations
 
 import webbrowser
 from datetime import datetime, timedelta
+from html import escape
+from itertools import groupby
 from pathlib import Path
 from typing import Sequence
 
+from ..common.clock import local_time
 from ..common.enums import AttentionState
 from ..common.types import AttentionEvent, SessionRecord
 from ..config.paths import REPORTS_DIR
@@ -101,8 +104,7 @@ def _compute_stats(
         total_seconds = (events[-1].timestamp - events[0].timestamp).total_seconds()
 
     # Longest focus streak (approximate, in seconds)
-    # We estimate per-event duration as total_seconds / total frames
-    seconds_per_frame = total_seconds / max(1, total)
+    seconds_per_frame = _seconds_per_event(events)
     max_streak = 0
     current_streak = 0
     for e in events:
@@ -122,10 +124,18 @@ def _compute_stats(
     }
 
 
+def _seconds_per_event(events: Sequence[AttentionEvent]) -> float:
+    """Average gap between events. Start-up and calibration time are not in the events."""
+    if len(events) < 2:
+        return 1.0
+    return (events[-1].timestamp - events[0].timestamp).total_seconds() / (len(events) - 1)
+
+
 def _fmt_duration(seconds: float) -> str:
+    seconds = round(seconds)
     if seconds < 60:
-        return f"{int(seconds)}s"
-    m, s = divmod(int(seconds), 60)
+        return f"{seconds}s"
+    m, s = divmod(seconds, 60)
     if m < 60:
         return f"{m}m {s}s"
     h, m = divmod(m, 60)
@@ -133,38 +143,62 @@ def _fmt_duration(seconds: float) -> str:
 
 
 # ------------------------------------------------------------------
-# HTML renderer (loads Plotly from cdn.plot.ly)
+# HTML renderer (charts drawn as SVG, loads nothing from the internet)
 # ------------------------------------------------------------------
+
+def _timeline_svg(events: Sequence[AttentionEvent]) -> str:
+    """One lane per state, one block per unbroken stretch, elapsed time below."""
+    if not events:
+        return ""
+    seconds_per_event = _seconds_per_event(events)
+    left, width, lane = 90, 900, 36
+    scale = width / len(events)
+    parts = []
+    for row, state in enumerate(AttentionState):
+        y = row * lane
+        parts.append(
+            f'<rect x="{left}" y="{y + 4}" width="{width}" height="{lane - 8}" fill="#22252f"/>'
+            f'<text x="{left - 10}" y="{y + lane / 2 + 4}" text-anchor="end">{_STATE_LABELS[state]}</text>'
+        )
+    start = 0
+    for state, group in groupby(e.state for e in events):
+        length = len(list(group))
+        y = list(AttentionState).index(state) * lane
+        span = f"{_fmt_duration(start * seconds_per_event)} to {_fmt_duration((start + length) * seconds_per_event)}"
+        parts.append(
+            f'<rect x="{left + start * scale:.1f}" y="{y + 4}" width="{length * scale:.1f}" '
+            f'height="{lane - 8}" fill="{_STATE_COLORS[state]}"><title>{_STATE_LABELS[state]}, {span}</title></rect>'
+        )
+        start += length
+    bottom = lane * len(AttentionState) + 16
+    for i in range(5):
+        label = _fmt_duration(i / 4 * len(events) * seconds_per_event)
+        parts.append(f'<text x="{left + i / 4 * width:.0f}" y="{bottom}" text-anchor="middle">{label}</text>')
+    return (
+        f'<svg viewBox="0 0 {left + width + 30} {bottom + 8}" width="100%" role="img" '
+        f'aria-label="Attention timeline" font-size="12" fill="#aaa">{"".join(parts)}</svg>'
+    )
+
+
+def _distribution_html(stats: dict) -> str:
+    shares = zip(AttentionState, (stats["focus_pct"], stats["drift_pct"], stats["absent_pct"]))
+    return "".join(
+        f'<div class="bar-row"><span>{_STATE_LABELS[state]}</span>'
+        f'<div class="bar"><div style="width:{pct:.1f}%;background:{_STATE_COLORS[state]}"></div></div>'
+        f"<span>{pct:.1f}%</span></div>"
+        for state, pct in shares
+    )
+
 
 def _render_html(
     session: SessionRecord,
     events: Sequence[AttentionEvent],
     stats: dict,
 ) -> str:
-    # Build timeline data for Plotly
-    timestamps = [e.timestamp.isoformat() for e in events]
-    states_numeric = {
-        AttentionState.FOCUSED: 1,
-        AttentionState.DRIFTING: 0,
-        AttentionState.ABSENT: -1,
-    }
-    y_values = [states_numeric[e.state] for e in events]
-    colors = [_STATE_COLORS[e.state] for e in events]
-    hover_text = [
-        f"{_STATE_LABELS[e.state]}<br>conf: {e.confidence:.2f}<br>{e.timestamp.strftime('%H:%M:%S')}"
-        for e in events
-    ]
+    timeline = _timeline_svg(events)
+    distribution = _distribution_html(stats)
 
-    # Distribution bar data
-    bar_labels = ["Focused", "Drifting", "Absent"]
-    bar_values = [stats["focus_pct"], stats["drift_pct"], stats["absent_pct"]]
-    bar_colors = [
-        _STATE_COLORS[AttentionState.FOCUSED],
-        _STATE_COLORS[AttentionState.DRIFTING],
-        _STATE_COLORS[AttentionState.ABSENT],
-    ]
-
-    session_start = session.started_at.strftime("%Y-%m-%d %H:%M:%S UTC")
+    session_start = local_time(session.started_at).strftime("%Y-%m-%d %H:%M:%S")
     total_duration = _fmt_duration(stats["total_seconds"])
     longest_streak = _fmt_duration(stats["longest_focus_streak_s"])
 
@@ -174,7 +208,6 @@ def _render_html(
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>Attention Session Report — {session.session_id[:8]}</title>
-  <script src="https://cdn.plot.ly/plotly-2.27.0.min.js"></script>
   <style>
     *{{ box-sizing: border-box; margin:0; padding:0; }}
     body{{ font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
@@ -195,13 +228,17 @@ def _render_html(
                   border:1px solid #2a2d3a; margin-bottom:24px; }}
     .chart-title{{ font-size:0.9rem; font-weight:600; color:#aaa;
                    text-transform:uppercase; letter-spacing:0.06em; margin-bottom:12px; }}
+    .bar-row{{ display:grid; grid-template-columns:80px 1fr 60px; gap:10px;
+               align-items:center; font-size:0.85rem; margin:8px 0; }}
+    .bar{{ background:#22252f; height:16px; }}
+    .bar div{{ height:100%; }}
     .privacy-note{{ font-size:0.75rem; color:#555; margin-top:32px; text-align:center; }}
     .privacy-note span{{ color:#777; }}
   </style>
 </head>
 <body>
   <h1>Attention Session Report</h1>
-  <div class="subtitle">Session {session.session_id[:8]} &bull; {session_start} &bull; User: {session.user_id}</div>
+  <div class="subtitle">Session {session.session_id[:8]} &bull; {session_start} &bull; User: {escape(session.user_id)}</div>
 
   <div class="stat-grid">
     <div class="stat-card">
@@ -232,70 +269,19 @@ def _render_html(
 
   <div class="chart-wrap">
     <div class="chart-title">Attention Timeline</div>
-    <div id="timeline"></div>
+    {timeline}
   </div>
 
   <div class="chart-wrap">
     <div class="chart-title">State Distribution</div>
-    <div id="distribution"></div>
+    {distribution}
   </div>
 
   <div class="privacy-note">
-    <span>Privacy, from reading the code:</span> no frame is written to disk.
-    The user id, state labels, times, confidence values and session totals are saved on this machine.
-    With --collect, head angles and gaze values also go to a CSV file.
+    <span>Privacy, from reading the code:</span> no camera picture is written to disk.
+    The name you gave, times, labels and a score per label are stored on this machine, with the session totals.
+    Head angles and eye positions are stored only with <code>--collect</code>, in a CSV file.
   </div>
 
-  <script>
-    // Timeline chart
-    const timelineData = [{{
-      x: {timestamps},
-      y: {y_values},
-      mode: 'markers',
-      type: 'scatter',
-      marker: {{
-        color: {colors},
-        size: 4,
-        opacity: 0.85,
-      }},
-      text: {hover_text},
-      hoverinfo: 'text',
-    }}];
-    const timelineLayout = {{
-      paper_bgcolor: '#1a1d27',
-      plot_bgcolor: '#1a1d27',
-      font: {{ color: '#aaa', size: 11 }},
-      height: 220,
-      margin: {{ t:10, b:40, l:60, r:20 }},
-      xaxis: {{ gridcolor:'#2a2d3a', title:'Time' }},
-      yaxis: {{
-        gridcolor:'#2a2d3a',
-        tickvals: [-1, 0, 1],
-        ticktext: ['Absent', 'Drifting', 'Focused'],
-        range: [-1.6, 1.6],
-      }},
-    }};
-    Plotly.newPlot('timeline', timelineData, timelineLayout, {{displayModeBar: false}});
-
-    // Distribution chart
-    const distData = [{{
-      x: {bar_labels},
-      y: {bar_values},
-      type: 'bar',
-      marker: {{ color: {bar_colors} }},
-      text: {bar_values}.map(v => v.toFixed(1) + '%'),
-      textposition: 'auto',
-    }}];
-    const distLayout = {{
-      paper_bgcolor: '#1a1d27',
-      plot_bgcolor: '#1a1d27',
-      font: {{ color: '#aaa', size: 12 }},
-      height: 200,
-      margin: {{ t:10, b:40, l:50, r:20 }},
-      yaxis: {{ gridcolor:'#2a2d3a', range:[0,100], title:'%' }},
-      xaxis: {{ gridcolor:'#2a2d3a' }},
-    }};
-    Plotly.newPlot('distribution', distData, distLayout, {{displayModeBar: false}});
-  </script>
 </body>
 </html>"""

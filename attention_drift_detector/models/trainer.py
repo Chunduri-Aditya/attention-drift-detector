@@ -7,7 +7,7 @@ Usage:
 
 Input CSV columns (produced by DataCollector):
     timestamp, yaw, pitch, roll, gaze_x, gaze_y, gaze_z,
-    blink, face_visibility, state, confidence, session_id
+    blink, face_visibility, state, confidence, session_id, feature_version
 
 The trainer:
   1. Loads + cleans the CSV(s)
@@ -19,12 +19,15 @@ The trainer:
 """
 from __future__ import annotations
 
-import glob
+import csv
 import json
+import math
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 import numpy as np
+
+from ..common.types import FEATURE_VERSION
 
 # ── feature columns (must match DataCollector CSV header) ────────────────────
 FEATURE_COLS = ["yaw", "pitch", "roll", "gaze_x", "gaze_y", "gaze_z",
@@ -35,28 +38,28 @@ LABEL_NAMES = ["focused", "drifting", "absent"]
 
 
 def load_csvs(csv_path: str) -> "tuple[np.ndarray, np.ndarray]":
-    """Load one CSV file or all CSVs in a directory. Returns (X, y)."""
-    import pandas as pd
-
+    """
+    Load one CSV file or all CSVs in a directory. Returns (X, y).
+    Leaves out rows with missing features or unknown labels, and whole files from
+    a version of the program that measured head and eyes differently.
+    """
     p = Path(csv_path)
-    if p.is_dir():
-        files = list(p.glob("*.csv"))
-        if not files:
-            raise FileNotFoundError(f"No CSV files found in {p}")
-        dfs = [pd.read_csv(f) for f in files]
-        df = pd.concat(dfs, ignore_index=True)
-        print(f"Loaded {len(files)} CSV(s) → {len(df):,} rows")
-    else:
-        df = pd.read_csv(p)
-        print(f"Loaded {p.name} → {len(df):,} rows")
-
-    # Drop rows with missing features or unknown labels
-    df = df.dropna(subset=FEATURE_COLS + [LABEL_COL])
-    df = df[df[LABEL_COL].isin(LABEL_MAP)]
-
-    X = df[FEATURE_COLS].values.astype(np.float32)
-    y = df[LABEL_COL].map(LABEL_MAP).values.astype(np.int64)
-    return X, y
+    X, y = [], []
+    for file in sorted(p.glob("*.csv")) if p.is_dir() else [p]:
+        with file.open(newline="", encoding="utf-8") as handle:
+            rows = list(csv.DictReader(handle))
+        if any(row.get("feature_version") != str(FEATURE_VERSION) for row in rows):
+            print(f"Skipped {file.name}: it was recorded with an older way of measuring head and eyes.")
+            continue
+        for row in rows:
+            values = [float(row[column] or "nan") for column in FEATURE_COLS]
+            if row[LABEL_COL] in LABEL_MAP and all(map(math.isfinite, values)):
+                X.append(values)
+                y.append(LABEL_MAP[row[LABEL_COL]])
+        print(f"Loaded {file.name} → {len(rows):,} rows")
+    if not X:
+        raise FileNotFoundError(f"No usable rows in {p}")
+    return np.array(X, dtype=np.float32), np.array(y, dtype=np.int64)
 
 
 def train(csv_path: str, model_out: Path) -> None:
@@ -79,7 +82,7 @@ def train(csv_path: str, model_out: Path) -> None:
 
     if len(X) < 50:
         print(
-            "\n⚠  Only {len(X)} samples — collect more data with `realtime --collect`.\n"
+            f"\n⚠  Only {len(X)} samples — collect more data with `realtime --collect`.\n"
             "   Training anyway for demonstration."
         )
 
@@ -127,7 +130,9 @@ def train(csv_path: str, model_out: Path) -> None:
     # ── test set report ───────────────────────────────────────────────────────
     y_pred = best_pipeline.predict(X_test)
     print("\n── Test-set classification report ─────────────────────────────────")
-    print(classification_report(y_test, y_pred, target_names=LABEL_NAMES, zero_division=0))
+    labels = list(LABEL_MAP.values())  # all three, also when the files hold only two
+    print(classification_report(y_test, y_pred, labels=labels, target_names=LABEL_NAMES, zero_division=0))
+    print("With --collect files, these scores only say how well the model copies the rules, not how often it is right.")
 
     # ── save ──────────────────────────────────────────────────────────────────
     model_out.parent.mkdir(parents=True, exist_ok=True)
@@ -137,6 +142,7 @@ def train(csv_path: str, model_out: Path) -> None:
         "model_type": best_name,
         "cv_f1": round(best_score, 4),
         "feature_cols": FEATURE_COLS,
+        "feature_version": FEATURE_VERSION,
         "label_map": LABEL_MAP,
         "n_train": int(len(X_train)),
         "n_test": int(len(X_test)),

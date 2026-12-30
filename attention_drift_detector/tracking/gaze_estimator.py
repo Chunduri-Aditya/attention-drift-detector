@@ -6,7 +6,8 @@ import numpy as np
 class GazeEstimator:
     """
     Lightweight iris-based gaze proxy.
-    Produces an approximate unit vector in camera space.
+    Produces an approximate unit vector in camera space: how far each iris sits from
+    the middle of its own eye, as a share of that eye's width, averaged over both eyes.
     """
 
     _LEFT_IRIS_CENTER = 468
@@ -17,20 +18,15 @@ class GazeEstimator:
     _RIGHT_EYE_INNER = 362
 
     def estimate(self, landmarks_px: np.ndarray, image_size: tuple[int, int]) -> tuple[float, float, float]:
-        w, h = image_size
-        left_iris = landmarks_px[self._LEFT_IRIS_CENTER]
-        right_iris = landmarks_px[self._RIGHT_IRIS_CENTER]
-        iris_center = (left_iris + right_iris) * 0.5
-
-        eye_center = (
-            landmarks_px[self._LEFT_EYE_OUTER]
-            + landmarks_px[self._LEFT_EYE_INNER]
-            + landmarks_px[self._RIGHT_EYE_OUTER]
-            + landmarks_px[self._RIGHT_EYE_INNER]
-        ) * 0.25
-
-        dx = (iris_center[0] - eye_center[0]) / max(1.0, w * 0.12)
-        dy = (iris_center[1] - eye_center[1]) / max(1.0, h * 0.12)
+        offsets = []
+        for iris, outer, inner in (
+            (self._LEFT_IRIS_CENTER, self._LEFT_EYE_OUTER, self._LEFT_EYE_INNER),
+            (self._RIGHT_IRIS_CENTER, self._RIGHT_EYE_OUTER, self._RIGHT_EYE_INNER),
+        ):
+            corners = landmarks_px[outer], landmarks_px[inner]
+            eye_width = max(1.0, float(np.linalg.norm(corners[0] - corners[1])))
+            offsets.append((landmarks_px[iris] - (corners[0] + corners[1]) * 0.5) / eye_width)
+        dx, dy = np.mean(offsets, axis=0)
         gaze = np.array([dx, dy, 1.0], dtype=np.float32)
         norm = float(np.linalg.norm(gaze))
         if norm == 0.0:

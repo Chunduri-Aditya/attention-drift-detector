@@ -1,0 +1,64 @@
+# The demo clip drawn again at 15 pictures a second instead of 30, as a slow camera would give.
+$ .venv/bin/python docs/showcase/evidence/slow_clip.py 15 slow.mp4
+$ python -m attention_drift_detector.cli.main realtime --video slow.mp4 --user-id demo --calibration-seconds 5 --no-preview --no-open
+$ python -m samples.compare_with_script
+drew 675 pictures, 15 per second
+[calibrate] Sit naturally, look at your screen — 5s calibration window starting...
+
+[calibrate] Calibration complete (76 samples)  baseline yaw=-1.4°  pitch=-2.0°  gaze=(-0.015, -0.032)  thresholds yaw=±10.0°  pitch=[-10.0°, +10.0°]
+
+[2026-12-27T10:39:11.277928] state=focused conf=0.82 focus_ratio=100.0%
+[2026-12-27T10:39:12.349250] state=focused conf=0.82 focus_ratio=100.0%
+[2026-12-27T10:39:13.411081] state=focused conf=0.82 focus_ratio=100.0%
+[2026-12-27T10:39:14.408175] state=focused conf=0.82 focus_ratio=100.0%
+[2026-12-27T10:39:15.480946] state=focused conf=0.82 focus_ratio=100.0%
+[2026-12-27T10:39:16.482718] state=focused conf=0.82 focus_ratio=100.0%
+[2026-12-27T10:39:17.545683] state=focused conf=0.82 focus_ratio=100.0%
+[2026-12-27T10:39:18.549291] state=focused conf=0.81 focus_ratio=100.0%
+[2026-12-27T10:39:19.549304] state=drifting conf=0.75 focus_ratio=91.2%
+[2026-12-27T10:39:20.549306] state=drifting conf=0.76 focus_ratio=81.4%
+[2026-12-27T10:39:21.615991] state=focused conf=0.82 focus_ratio=80.1%
+[2026-12-27T10:39:22.682689] state=focused conf=0.82 focus_ratio=82.0%
+[2026-12-27T10:39:23.749336] state=focused conf=0.82 focus_ratio=83.5%
+[2026-12-27T10:39:24.749359] state=focused conf=0.82 focus_ratio=84.7%
+[2026-12-27T10:39:25.749377] state=focused conf=0.82 focus_ratio=85.8%
+[2026-12-27T10:39:26.806400] state=focused conf=0.79 focus_ratio=86.8%
+[2026-12-27T10:39:27.814204] state=drifting conf=0.75 focus_ratio=81.5%
+[2026-12-27T10:39:28.882727] state=drifting conf=0.75 focus_ratio=76.6%
+[2026-12-27T10:39:29.882706] state=drifting conf=0.75 focus_ratio=72.5%
+[2026-12-27T10:39:30.941943] state=drifting conf=0.75 focus_ratio=68.6%
+[Attention Drift Detector] Take a breath — bring your gaze back to the screen.
+[2026-12-27T10:39:31.943667] state=drifting conf=0.75 focus_ratio=65.3%
+[2026-12-27T10:39:32.949399] state=drifting conf=0.75 focus_ratio=62.3%
+[2026-12-27T10:39:34.011568] state=drifting conf=0.75 focus_ratio=59.4%
+[2026-12-27T10:39:35.076544] state=focused conf=0.80 focus_ratio=57.5%
+[2026-12-27T10:39:36.082754] state=focused conf=0.82 focus_ratio=59.2%
+[2026-12-27T10:39:37.149424] state=focused conf=0.82 focus_ratio=60.9%
+[2026-12-27T10:39:38.149451] state=focused conf=0.82 focus_ratio=62.4%
+[2026-12-27T10:39:39.216108] state=focused conf=0.82 focus_ratio=63.8%
+[2026-12-27T10:39:40.277150] state=focused conf=0.84 focus_ratio=65.1%
+[2026-12-27T10:39:41.282792] state=absent conf=0.98 focus_ratio=64.1%
+[2026-12-27T10:39:42.341771] state=absent conf=0.98 focus_ratio=61.9%
+[2026-12-27T10:39:43.343494] state=absent conf=0.98 focus_ratio=60.0%
+[2026-12-27T10:39:44.349481] state=absent conf=0.98 focus_ratio=58.1%
+[2026-12-27T10:39:45.347247] state=absent conf=0.95 focus_ratio=56.4%
+[2026-12-27T10:39:46.414150] state=focused conf=0.82 focus_ratio=57.0%
+[2026-12-27T10:39:47.480784] state=focused conf=0.82 focus_ratio=58.3%
+[2026-12-27T10:39:48.541996] state=focused conf=0.82 focus_ratio=59.5%
+[2026-12-27T10:39:49.549512] state=focused conf=0.82 focus_ratio=60.5%
+[2026-12-27T10:39:50.559491] state=focused conf=0.82 focus_ratio=61.5%
+
+session_end  id=fbdd14af  focus=62.1%  alerts=1  calibrated=yes
+report saved → <temp folder>/slow/reports/session_fbdd14af_20261227_103905.html
+
+Clip time   The drawn person         Should be  The tool said, second by second
+ 5 to 12 s  looks at the screen      focused    focused 7
+12 to 14 s  glances to the side      drifting   focused 1, drifting 1
+14 to 20 s  looks at the screen      focused    focused 5, drifting 1
+20 to 28 s  looks down at a phone    drifting   drifting 7, focused 1
+28 to 34 s  looks at the screen      focused    focused 5, drifting 1
+34 to 39 s  leaves the desk          absent     absent 4, focused 1
+39 to 45 s  looks at the screen      focused    focused 5, absent 1
+
+Same label in 34 of 40 seconds. Nudges sent: 1.
+Labels change about half a second late, because each one is a vote over the last second.

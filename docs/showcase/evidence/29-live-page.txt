@@ -1,0 +1,18 @@
+The three wrong statements of the live web page, after the repair. Before: end of final-check2-tests.txt.
+No port was opened and no browser was used. The page's own script ran in Node with a stand-in page (tests/live_page.mjs).
+
+1. What /api/live answers while a session with 5 seconds of learning plays the sample clip
+clip second  0.0: running=False state=None
+clip second  2.0: running=True state=learning
+clip second  4.0: running=True state=learning
+clip second  6.0: running=True state=focused
+clip second  8.0: running=True state=focused
+   The page, given an answer of this kind (made up for this check):
+   Live · session abcdef12 | LEARNING | focus — | Learning how you sit. Look at the screen.
+
+2. The page when no live session belongs to it, as with `serve`
+   No live session here. Start one with: realtime --serve-dashboard
+
+3. Points in the chart '14-Day Focus Trend'
+   one session, 20 days old:            none
+   one from today, one 20 days old:     ['2026-12-27: 90% focus']

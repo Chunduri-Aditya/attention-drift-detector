@@ -8,7 +8,7 @@ training data pipeline for the future MLP classifier.
 CSV schema
 ----------
 timestamp, yaw, pitch, roll, gaze_x, gaze_y, gaze_z,
-blink, face_visibility, state, confidence, session_id
+blink, face_visibility, state, confidence, session_id, feature_version
 """
 from __future__ import annotations
 
@@ -16,14 +16,14 @@ import csv
 from datetime import datetime
 from pathlib import Path
 
-from ..common.types import AttentionEvent, FrameFeatures
+from ..common.types import FEATURE_VERSION, AttentionEvent, FrameFeatures
 from ..config.paths import SESSIONS_DIR
 
 _HEADER = [
     "timestamp", "yaw", "pitch", "roll",
     "gaze_x", "gaze_y", "gaze_z",
     "blink", "face_visibility",
-    "state", "confidence", "session_id",
+    "state", "confidence", "session_id", "feature_version",
 ]
 
 
@@ -36,6 +36,7 @@ class DataCollector:
     def __init__(self, session_id: str, output_dir: Path = SESSIONS_DIR) -> None:
         output_dir.mkdir(parents=True, exist_ok=True)
         ts = datetime.utcnow().strftime("%Y%m%d_%H%M%S")
+        self._session_id = session_id
         self._path = output_dir / f"training_{session_id[:8]}_{ts}.csv"
         self._file = self._path.open("w", newline="", encoding="utf-8")
         self._writer = csv.writer(self._file)
@@ -54,7 +55,8 @@ class DataCollector:
             round(features.face_visibility, 4),
             event.state.value,
             round(event.confidence, 4),
-            event.session_id if hasattr(event, "session_id") else "",
+            self._session_id,
+            FEATURE_VERSION,
         ])
         self._n += 1
         # Flush every 30 rows (~1s) so data survives hard quits

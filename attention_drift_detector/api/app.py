@@ -12,13 +12,15 @@ API docs:  http://127.0.0.1:8765/docs
 """
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 from fastapi import FastAPI
-from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
+from .. import __version__
 from .routes.sessions import router as sessions_router
 from .stream import router as stream_router
 
@@ -30,18 +32,17 @@ app = FastAPI(
         "Local REST API for session management and reporting. "
         "All data is stored on-device — nothing leaves your machine."
     ),
-    version="0.2.0",
+    version=__version__,
     docs_url="/docs",
     redoc_url="/redoc",
 )
 
-# Allow localhost origins (e.g., Obsidian local plugin, VS Code webview)
+# A website you visit can point its own name at this computer and so read your sessions.
+# Its requests still carry that name, so only local names are answered. `serve --host`
+# adds the address it was given, or "*" for any.
 app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["http://localhost", "http://127.0.0.1", "http://localhost:*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    TrustedHostMiddleware,
+    allowed_hosts=["localhost", "127.0.0.1", *filter(None, [os.environ.get("ATTENTION_ALLOWED_HOST")])],
 )
 
 app.include_router(sessions_router)
@@ -54,7 +55,7 @@ if _STATIC.exists():
 
 @app.get("/health")
 def health() -> dict:
-    return {"status": "ok", "service": "attention-drift-detector", "version": "0.2.0"}
+    return {"status": "ok", "service": "attention-drift-detector", "version": __version__}
 
 
 @app.get("/", include_in_schema=False)

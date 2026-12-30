@@ -8,7 +8,7 @@ sessions
   user_id        TEXT NOT NULL
   started_at     TEXT NOT NULL    -- ISO-8601 UTC
   ended_at       TEXT            -- NULL until session ends
-  focus_ratio    REAL            -- NULL until session ends
+  focus_ratio    REAL            -- NULL until session ends, and after it when no label was recorded
   drift_events   INTEGER NOT NULL DEFAULT 0
 
 attention_events
@@ -18,8 +18,8 @@ attention_events
   state          TEXT NOT NULL    -- focused / drifting / absent
   confidence     REAL NOT NULL
 
-Privacy, from reading the code: no raw frames or images are stored here.
-Only derived numerical features and labels reach this layer.
+Privacy, from reading the code: no frames or images are stored here, and no head angles or gaze values.
+Only the user id, times, labels, a score per label and session totals reach this layer.
 """
 from __future__ import annotations
 
@@ -54,6 +54,7 @@ class SessionDB:
         conn = sqlite3.connect(self._db_path)
         conn.row_factory = sqlite3.Row
         conn.execute("PRAGMA journal_mode=WAL;")
+        conn.execute("PRAGMA secure_delete=ON;")  # some SQLite builds leave deleted rows readable in the file
         try:
             yield conn
             conn.commit()
@@ -101,7 +102,7 @@ class SessionDB:
         self,
         session_id: str,
         ended_at: datetime,
-        focus_ratio: float,
+        focus_ratio: float | None,
         drift_events: int,
     ) -> None:
         with self._conn() as conn:

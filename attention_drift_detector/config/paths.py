@@ -1,9 +1,18 @@
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 
-BASE_DIR = Path(__file__).resolve().parents[2]
+def data_root(package_parent: Path) -> Path:
+    """The project folder when the program runs from it. An installed copy uses a folder in your home."""
+    if (package_parent / "pyproject.toml").is_file():
+        return package_parent
+    return Path.home() / ".attention-drift-detector"
+
+
+# Set ATTENTION_DATA_DIR to keep sessions and reports somewhere else (the demo does).
+BASE_DIR = Path(os.environ.get("ATTENTION_DATA_DIR") or data_root(Path(__file__).resolve().parents[2]))
 
 SESSIONS_DIR = BASE_DIR / "sessions"
 REPORTS_DIR = BASE_DIR / "reports"

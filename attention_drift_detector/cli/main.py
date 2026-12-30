@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import sys
 from typing import Callable
 
 
@@ -29,7 +30,7 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     realtime.add_argument(
         "--dummy", action="store_true",
-        help="Synthetic frames — no webcam or MediaPipe required.",
+        help="Fixed synthetic values, no webcam and no face model.",
     )
     realtime.add_argument(
         "--no-calibrate", action="store_true",
@@ -55,11 +56,23 @@ def _build_parser() -> argparse.ArgumentParser:
         "--dashboard-port", type=int, default=8765,
         help="Port for the dashboard server. (default: 8765)",
     )
+    realtime.add_argument(
+        "--video", default=None, metavar="FILE",
+        help="Watch a recorded clip instead of the webcam.",
+    )
+    realtime.add_argument(
+        "--no-open", action="store_true",
+        help="Do not open the HTML report in the browser at the end.",
+    )
+    realtime.add_argument(
+        "--quiet", action="store_true",
+        help="Hide the line for every second. Reminders and the end are still printed.",
+    )
     realtime.set_defaults(func=_run_realtime)
 
     # ── sessions ──────────────────────────────────────────────────────────────
     sessions = subparsers.add_parser(
-        "sessions", help="List and inspect past attention sessions."
+        "sessions", help="List past attention sessions, or delete one."
     )
     sessions.add_argument(
         "--user-id", default=None,
@@ -68,6 +81,14 @@ def _build_parser() -> argparse.ArgumentParser:
     sessions.add_argument(
         "--limit", type=int, default=20,
         help="Maximum number of sessions to show. (default: 20)",
+    )
+    sessions.add_argument(
+        "--delete", default=None, metavar="ID",
+        help="Delete one session with its report pages and training files. Takes the ID from the list.",
+    )
+    sessions.add_argument(
+        "--yes", action="store_true",
+        help="With --delete: do not ask first.",
     )
     sessions.set_defaults(func=_list_sessions)
 
@@ -103,13 +124,35 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     train.set_defaults(func=_train)
 
+    # ── score ─────────────────────────────────────────────────────────────────
+    score = subparsers.add_parser(
+        "score", help="Compare the labels for a recording with marks made by a person.",
+    )
+    score.add_argument(
+        "--marks", required=True, metavar="FILE",
+        help="CSV file with the header start,end,state. Seconds, and focused, drifting or absent.",
+    )
+    score.add_argument(
+        "--video", required=True, metavar="CLIP",
+        help="The recording that was marked.",
+    )
+    score.add_argument(
+        "--no-calibrate", action="store_true",
+        help="Skip the personal calibration window (use static thresholds).",
+    )
+    score.add_argument(
+        "--calibration-seconds", type=float, default=30.0,
+        help="Length of the calibration window at the start of the recording. (default: 30)",
+    )
+    score.set_defaults(func=_score)
+
     # ── serve ─────────────────────────────────────────────────────────────────
     serve = subparsers.add_parser(
         "serve", help="Start the local REST API + dashboard server (FastAPI + uvicorn).",
     )
     serve.add_argument(
         "--host", default="127.0.0.1",
-        help="Bind host. (default: 127.0.0.1 — localhost only)",
+        help="Bind host. Any other than the default lets your network read and delete sessions. (default: 127.0.0.1)",
     )
     serve.add_argument(
         "--port", type=int, default=8765,
@@ -125,6 +168,11 @@ def _build_parser() -> argparse.ArgumentParser:
 
 
 def app() -> None:
+    # Piped output on Windows can not hold signs such as an arrow. Print "?" for them, do not crash.
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(errors="replace")
+
     parser = _build_parser()
     args = parser.parse_args()
 
@@ -150,6 +198,11 @@ def _analytics(args: argparse.Namespace) -> None:
 def _train(args: argparse.Namespace) -> None:
     from .commands.train import train
     train(args)
+
+
+def _score(args: argparse.Namespace) -> None:
+    from .commands.score import score
+    score(args)
 
 
 def _serve(args: argparse.Namespace) -> None:

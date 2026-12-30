@@ -15,6 +15,8 @@ from typing import Any
 from fastapi import APIRouter
 from fastapi.responses import StreamingResponse
 
+from ..common.clock import utc_text
+
 router = APIRouter()
 
 # ── shared mutable state (pipeline writes, SSE reads) ─────────────────────────
@@ -35,30 +37,30 @@ def update_live_state(
     *,
     session_id: str,
     state: str,
-    confidence: float,
-    focus_ratio: float,
+    confidence: float | None,
+    focus_ratio: float | None,
     drift_alerts: int,
     elapsed_seconds: float,
     calibrated: bool,
 ) -> None:
-    """Called from the pipeline thread on every processed frame."""
+    """Called from the pipeline thread on every processed frame. While it learns there is no confidence and no focus share."""
     _live.update(
         running=True,
         session_id=session_id,
         state=state,
-        confidence=round(confidence, 3),
-        focus_ratio=round(focus_ratio, 1),
+        confidence=None if confidence is None else round(confidence, 3),
+        focus_ratio=None if focus_ratio is None else round(focus_ratio, 1),
         drift_alerts=drift_alerts,
         elapsed_seconds=int(elapsed_seconds),
         calibrated=calibrated,
-        updated_at=datetime.utcnow().isoformat(),
+        updated_at=utc_text(datetime.utcnow()),
     )
 
 
 def clear_live_state() -> None:
     """Called when the pipeline ends."""
     _live["running"] = False
-    _live["updated_at"] = datetime.utcnow().isoformat()
+    _live["updated_at"] = utc_text(datetime.utcnow())
 
 
 # ── endpoints ─────────────────────────────────────────────────────────────────

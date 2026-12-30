@@ -1,0 +1,8 @@
+start,end,state
+0,12,focused
+12,14,drifting
+14,20,focused
+20,28,drifting
+28,34,focused
+34,39,absent
+39,45,focused

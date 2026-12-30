@@ -1,0 +1,38 @@
+$ .venv/bin/python docs/showcase/evidence/gaze_check.py
+1. Head still, only the pupils move. Values: sideways, down.
+
+pupils                      640 wide          1280 wide         
+middle                      -0.021 -0.033     -0.018 -0.028     
+a third to the left         -0.091 -0.026     -0.091 -0.025     
+a third to the right        +0.073 -0.030     +0.070 -0.028     
+half way left               -0.135 -0.018     -0.136 -0.016     
+half way right              +0.112 -0.036     +0.121 -0.032     
+left corner                 -0.151 -0.006     -0.145 -0.005     
+right corner                +0.167 -0.027     +0.162 -0.030     
+half way up                 -0.015 -0.041     -0.008 -0.040     
+half way down               -0.020 -0.027     -0.008 -0.024     
+upper lid                   +0.003 -0.040     +0.003 -0.037     
+lower lid                   -0.007 -0.025     -0.003 -0.025     
+lower left corner           -0.037 -0.001     -0.028 -0.003     
+lower right corner          +0.094 -0.017     +0.087 -0.020     
+
+2. Pupils in the middle, only the head moves. Tilt and turn in degrees.
+
+tilt   +0, turn  -10         -0.038 -0.039
+tilt   +0, turn  +10         -0.018 -0.054
+tilt  +10, turn   +0         -0.014 -0.047
+tilt  -10, turn   +0         -0.001 -0.034
+tilt  -10, turn  +10         -0.001 -0.035
+tilt   +0, turn  -20         -0.043 -0.033
+tilt   +0, turn  +20         +0.004 -0.055
+tilt  -20, turn   +0         +0.011 -0.004
+tilt  -30, turn   +0         +0.019 +0.019
+eyes closed                  -0.031 +0.012
+
+3. Noise: every picture of the sample clip in which the drawn person looks straight ahead.
+
+810 pictures, average -0.014 -0.035, spread (standard deviation) +0.010 +0.009
+furthest from the average: +0.029 +0.023
+
+Limits in use, from the resting value: sideways 0.11, down or up 0.26.
+Sideways the limit sits between 'a third' and 'half way'. Up and down hardly change the value, so they do not count.

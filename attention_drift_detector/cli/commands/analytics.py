@@ -7,6 +7,7 @@ from argparse import Namespace
 
 
 def analytics(args: Namespace) -> None:
+    from ...common.clock import local_time
     from ...session.analytics import SessionAnalytics
 
     sa = SessionAnalytics()
@@ -16,7 +17,7 @@ def analytics(args: Namespace) -> None:
     # ── terminal summary ───────────────────────────────────────────────────────
     print("\n── Weekly Summary (last 7 days) ────────────────────────────────────")
     if summary.get("n_sessions", 0) == 0:
-        print("  No completed sessions yet. Run the detector and come back!")
+        print("  No session with a label in the last 7 days.")
     else:
         print(f"  Sessions:          {summary['n_sessions']}")
         print(f"  Total time:        {summary['total_minutes']:.0f} min")
@@ -32,7 +33,7 @@ def analytics(args: Namespace) -> None:
     if best:
         print("\n── Top 3 Sessions ──────────────────────────────────────────────────")
         for s in best:
-            started = s.started_at.strftime("%Y-%m-%d %H:%M") if s.started_at else "—"
+            started = local_time(s.started_at).strftime("%Y-%m-%d %H:%M") if s.started_at else "—"
             print(f"  {s.session_id[:8]}  {started}  focus={s.focus_ratio * 100:.0f}%")
 
     # ── hour heatmap (terminal) ────────────────────────────────────────────────

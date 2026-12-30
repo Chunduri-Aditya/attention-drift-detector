@@ -1,0 +1,83 @@
+$ .venv/bin/python docs/showcase/blind_spots.py        (the home folder is shown as ~)
+Blind spots, measured on a drawing, not people.
+Up to 10 degrees counts as looking at the screen, 20 and more as looking away. In between is not judged.
+A reminder is due when the drift lasts longer than 5 seconds. A label is a vote over the last second,
+so a glance of 1 or 2 seconds may not show in it. There only the reminder is judged.
+"Learning" means that no face was found often enough to finish the 5 seconds of learning in time.
+
+Head tilted down for 8 seconds
+                                          before     then       should be  reminders  as it should be
+  down 10 degrees                         focused    focused    focused    0          yes
+  down 15 degrees                         focused    drifting   either     1          -
+  down 20 degrees                         focused    drifting   drifting   1          yes
+  down 30 degrees                         focused    drifting   drifting   1          yes
+  down 45 degrees                         focused    drifting   drifting   1          yes
+  down 60 degrees                         focused    drifting   drifting   1          yes
+  down 75 degrees                         focused    drifting   drifting   1          yes
+
+Head tilted up for 8 seconds
+                                          before     then       should be  reminders  as it should be
+  up 10 degrees                           focused    focused    focused    0          yes
+  up 15 degrees                           focused    drifting   either     1          -
+  up 20 degrees                           focused    drifting   drifting   1          yes
+  up 45 degrees                           focused    drifting   drifting   1          yes
+  up 70 degrees                           focused    absent     drifting   0          MISS
+
+Head turned to the side for 8 seconds
+                                          before     then       should be  reminders  as it should be
+  side 10 degrees                         focused    focused    focused    0          yes
+  side 15 degrees                         focused    drifting   either     1          -
+  side 20 degrees                         focused    drifting   drifting   1          yes
+  side 45 degrees                         focused    drifting   drifting   1          yes
+  side 60 degrees                         focused    drifting   drifting   1          yes
+  side 80 degrees                         focused    absent     drifting   0          MISS
+
+Head still, only the eyes move, for 8 seconds
+                                          before     then       should be  reminders  as it should be
+  a third of the way to the side          focused    focused    either     0          -
+  half way to the side                    focused    drifting   drifting   1          yes
+  into the corner                         focused    drifting   drifting   1          yes
+  up                                      focused    focused    drifting   0          MISS
+  down                                    focused    focused    drifting   0          MISS
+  into the lower left corner              focused    focused    drifting   0          MISS
+  into the lower right corner             focused    focused    drifting   0          MISS
+
+Looks down at a phone for 8 seconds, in a worse picture
+                                          before     then       should be  reminders  as it should be
+  face fills 29% of the width             focused    drifting   drifting   1          yes
+  face fills 14% of the width             focused    drifting   drifting   1          yes
+  face fills 10% of the width             learning   drifting   drifting   1          MISS
+  face fills 7% of the width              learning   absent     drifting   0          MISS
+  face fills 4% of the width              learning   absent     drifting   0          MISS
+  face near the edge, whole               focused    drifting   drifting   1          yes
+  face half outside the picture           learning   absent     drifting   0          MISS
+  light down to 50%                       focused    drifting   drifting   1          yes
+  light down to 25%                       focused    drifting   drifting   1          yes
+  light down to 10%                       focused    drifting   drifting   1          yes
+  light down to 5%                        focused    drifting   drifting   1          yes
+  contrast down to 50%                    focused    drifting   drifting   1          yes
+  contrast down to 25%                    focused    drifting   drifting   1          yes
+  contrast down to 10%                    focused    drifting   drifting   1          yes
+  15 pictures a second                    focused    drifting   drifting   1          yes
+  8 pictures a second                     focused    drifting   drifting   1          yes
+
+Looks 38 degrees to the side, for how long?
+                                          before     then       should be  reminders  as it should be
+  1 second                                focused    focused    drifting   0          yes
+  2 seconds                               focused    focused    drifting   0          yes
+  3 seconds                               focused    drifting   drifting   0          yes
+  4 seconds                               focused    drifting   drifting   0          yes
+  5 seconds                               focused    drifting   drifting   1          yes
+  6 seconds                               focused    drifting   drifting   1          yes
+  8 seconds                               focused    drifting   drifting   1          yes
+  10 seconds                              focused    drifting   drifting   1          yes
+
+Leaves the desk for 8 seconds
+                                          before     then       should be  reminders  as it should be
+  gets up from looking at the screen      focused    absent     absent     0          yes
+  looks down for 2 seconds, then gets up  focused    drifting   absent     1          MISS
+
+36 cases as they should be, 11 misses, 4 not judged.
+The cases were picked to find limits, so these counts say nothing about how often it is right in daily use.
+A dark drawing is only darker. A real camera adds noise in the dark, which was not tested.
+exit code: 0

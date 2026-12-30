@@ -33,15 +33,17 @@ class HeadPoseEstimator:
             dtype=np.float64,
         )
 
-        # Generic 3D face model points (mm-ish scale).
+        # The same six points on MediaPipe's canonical face, in mm from the nose tip.
+        # OpenCV camera axes: x right, y down, z away from the camera, so a face
+        # looking straight at the camera has no rotation.
         model_points = np.array(
             [
                 (0.0, 0.0, 0.0),  # nose tip
-                (0.0, -63.6, -12.5),  # chin
-                (-43.3, 32.7, -26.0),  # left eye outer
-                (43.3, 32.7, -26.0),  # right eye outer
-                (-28.9, -28.9, -24.1),  # left mouth
-                (28.9, -28.9, -24.1),  # right mouth
+                (0.0, 82.8, 32.1),  # chin
+                (-44.5, -37.9, 43.0),  # left eye outer
+                (44.5, -37.9, 43.0),  # right eye outer
+                (-24.6, 32.2, 31.9),  # left mouth
+                (24.6, 32.2, 31.9),  # right mouth
             ],
             dtype=np.float64,
         )
@@ -63,7 +65,7 @@ class HeadPoseEstimator:
             image_points,
             camera_matrix,
             dist_coeffs,
-            flags=cv2.SOLVEPNP_ITERATIVE,
+            flags=cv2.SOLVEPNP_SQPNP,  # ITERATIVE can settle on a face behind the camera
         )
         if not success:
             return 0.0, 0.0, 0.0
@@ -72,7 +74,7 @@ class HeadPoseEstimator:
         projection_matrix = np.hstack((rotation_matrix, np.zeros((3, 1), dtype=np.float64)))
         _, _, _, _, _, _, euler_angles = cv2.decomposeProjectionMatrix(projection_matrix)
 
-        pitch = float(euler_angles[0, 0])
+        pitch = -float(euler_angles[0, 0])  # positive = looking up
         yaw = float(euler_angles[1, 0])
         roll = float(euler_angles[2, 0])
         return pitch, yaw, roll

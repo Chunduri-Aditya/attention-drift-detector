@@ -1,11 +1,10 @@
 """
 Cross-platform OS notification backend.
 
-Priority order for each platform:
-  macOS  → osascript (built-in, zero deps)
-  Linux  → notify-send (libnotify, common on most distros)
-  Windows → win10toast if installed, else ctypes MessageBox fallback
-  Any    → terminal bell + print (always works, final fallback)
+Every message is printed in the terminal. On top of that:
+  macOS  → a pop-up through osascript (built-in, zero deps)
+  Linux  → a pop-up through notify-send (libnotify, common on most distros)
+  others, also Windows → no pop-up, only the terminal bell
 
 Design rationale: no new package dependencies by default.  We shell out
 to platform tools that are almost certainly already present.
@@ -68,8 +67,8 @@ def _notify_linux(title: str, message: str) -> None:
         pass
 
 
-def _notify_terminal(title: str, message: str) -> None:
-    sys.stdout.write(f"\a[{title}] {message}\n")
+def _ring_bell() -> None:
+    sys.stdout.write("\a")
     sys.stdout.flush()
 
 
@@ -89,8 +88,7 @@ def send_notification(
     elif _SYSTEM == "Linux":
         _notify_linux(title, message)
     else:
-        # Windows or unknown: terminal bell is the safe fallback
-        _notify_terminal(title, message)
+        _ring_bell()
 
 
 def send_nudge() -> None:

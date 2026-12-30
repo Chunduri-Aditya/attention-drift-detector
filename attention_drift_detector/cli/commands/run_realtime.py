@@ -21,6 +21,9 @@ def run_realtime(args: Namespace) -> None:
         use_ml=args.use_ml,
         serve_dashboard=args.serve_dashboard,
         dashboard_port=args.dashboard_port,
+        video_path=args.video,
+        open_report=not args.no_open,
+        quiet=args.quiet,
     )
 
 
